@@ -22,13 +22,15 @@ ROOT = Path(__file__).resolve().parents[1]
 VERSION = ET.parse(ROOT / "Directory.Build.props").findtext(".//Version")
 MAC_MINIMUM = ET.parse(ROOT / "src/Desktop/AudioRelaySharp.csproj").findtext(".//AppleMinOSVersion")
 NAME = f"AudioRelaySharp-{VERSION}"
+ARCH_PACKAGES = {f"audiorelaysharp-bin-{VERSION}-1-{arch}.pkg.tar.zst": arch
+                 for arch in ("x86_64", "aarch64")}
 CABLE = "VBCABLE_Driver_Pack46.zip"
 CABLE_URL = "https://download.vb-audio.com/Download_CABLE/" + CABLE
 CABLE_HASH = "bc44e8974191a5a2427d6c979e2dab08dbb09925f3f435dfa2f0ba3e45b6eb90"
 TARGETS = ("linux-x64", "linux-arm64", "win-x64", "win-arm64", "osx-universal", "web", "android", "source")
 SUFFIXES = (".zip", ".apk", ".tar.gz", ".deb", ".AppImage", ".exe", ".dmg")
 SOURCE_FILES = ("LICENSE", ".gitignore", ".gitattributes", "README.md", "README.zh-CN.md", "THIRD_PARTY.md",
-                "AudioRelaySharp.slnx", "Directory.Build.props", "global.json")
+                "AudioRelaySharp.slnx", "Directory.Build.props", "global.json", "scripts/aur/PKGBUILD.in")
 SOURCE_DIRS = (".github", "assets", "docs", "licenses", "scripts", "src", "tests")
 SOURCE_SUFFIXES = {".cs", ".csproj", ".ico", ".icns", ".svg", ".png", ".otf", ".md", ".txt",
                    ".sh", ".py", ".xml", ".css", ".html", ".js", ".mjs", ".desktop", ".wasm", ".c",
@@ -44,9 +46,13 @@ def digest(path: Path) -> str:
     return h.hexdigest()
 
 
+def release_files(directory: Path):
+    return sorted(p for p in directory.iterdir() if p.is_file() and
+                  (p.name in ARCH_PACKAGES or (p.name.startswith(NAME + "-") and p.name.endswith(SUFFIXES))))
+
+
 def checksums(directory: Path):
-    lines = [f"{digest(path)}  {path.name}\n" for path in sorted(directory.glob(NAME + "-*"))
-             if path.is_file() and path.name.endswith(SUFFIXES)]
+    lines = [f"{digest(path)}  {path.name}\n" for path in release_files(directory)]
     manifest = directory / "SHA256SUMS.tmp"
     manifest.write_text("".join(lines), encoding="ascii", newline="\n")
     manifest.replace(directory / "SHA256SUMS")

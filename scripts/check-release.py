@@ -11,8 +11,8 @@ import zipfile
 from pathlib import Path, PurePosixPath
 
 sys.dont_write_bytecode = True
-from release import (CABLE, CABLE_HASH, MAC_MINIMUM, NAME, ROOT, VERSION, checksums, digest,
-                     installers, macos, source_files)
+from release import (ARCH_PACKAGES, CABLE, CABLE_HASH, MAC_MINIMUM, NAME, ROOT, VERSION, checksums, digest,
+                     installers, macos, release_files, source_files)
 
 
 def require(valid, message):
@@ -64,7 +64,16 @@ def check_linux_installer(path, arch):
     """Extract only with host tools, including for foreign architectures."""
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp) / "root"
-        if path.suffix == ".deb":
+        if path.name in ARCH_PACKAGES:
+            base.mkdir()
+            subprocess.run(["bsdtar", "--no-same-owner", "-xf", path, "-C", base], check=True)
+            info = (base / ".PKGINFO").read_text().splitlines()
+            for field in ("pkgname = audiorelaysharp-bin", f"pkgver = {VERSION}-1",
+                          f"arch = {ARCH_PACKAGES[path.name]}"):
+                require(field in info, f"Incorrect Arch package metadata, expected {field}")
+            require(not (base / ".INSTALL").exists(), "Unexpected Arch install script")
+            entry = base / "usr/bin/audiorelaysharp"
+        elif path.suffix == ".deb":
             for field, expected in [("Architecture", installers.DEB_ARCH[arch]), ("Package", "audiorelaysharp"),
                                     ("Version", VERSION)]:
                 actual = subprocess.check_output(["dpkg-deb", "-f", path, field], text=True).strip()
@@ -90,13 +99,28 @@ def check_linux_installer(path, arch):
         if path.suffix == ".AppImage":
             require((base / desktop.name).read_bytes() == desktop.read_bytes(), "Inconsistent AppImage launcher")
         actual = {p.relative_to(folder).as_posix(): digest(p) for p in folder.rglob("*") if p.is_file()}
-        with tarfile.open(path.with_suffix(".tar.gz"), "r:gz") as tar:
+        with tarfile.open(path.parent / f"{NAME}-linux-{arch}.tar.gz", "r:gz") as tar:
             expected = {i.name.split("/", 1)[1]: hashlib.sha256(tar.extractfile(i).read()).hexdigest()
                         for i in tar.getmembers() if i.isfile()}
+        if path.name in ARCH_PACKAGES:
+            # makepkg splits the app, documentation and licensing into separate /usr trees.
+            docs = base / "usr/share/doc/audiorelaysharp-bin"
+            icons = base / "usr/share/icons/hicolor"
+            require(digest(icons / "scalable/apps/AudioRelaySharp.svg") == expected.pop("relay.svg"),
+                    "Arch SVG icon mismatch")
+            require(digest(icons / "128x128/apps/AudioRelaySharp.png") == expected["assets/relay-128.png"],
+                    "Arch PNG icon mismatch")
+            for name in list(expected):
+                if name != "AudioRelaySharp" and not name.startswith("Web/"):
+                    require((docs / name).is_file() and digest(docs / name) == expected.pop(name),
+                            f"Arch package mismatch for {name}")
         require(actual == expected, "Linux installer contents differ from the portable archive")
 
 
 def verify(path, complete=False):
+    if path.name in ARCH_PACKAGES:
+        check_linux_installer(path, "arm64" if ARCH_PACKAGES[path.name] == "aarch64" else "x64")
+        return
     arch = "arm64" if "-arm64" in path.name else "x64"
     if path.suffix in {".deb", ".AppImage"}:
         check_linux_installer(path, arch)
@@ -194,13 +218,13 @@ def main():
         for arch in ("x64", "arm64"):
             suffixes.update({f"linux-{arch}.{ext}" for ext in ("tar.gz", "deb", "AppImage")})
             suffixes.update({f"win-{arch}.zip", f"win-{arch}-setup.exe"})
-        expected = {f"{NAME}-{suffix}" for suffix in suffixes}
+        expected = {f"{NAME}-{suffix}" for suffix in suffixes} | set(ARCH_PACKAGES)
         files = {p.name for p in directory.iterdir() if p.name != "SHA256SUMS"}
         require(files == expected, f"Missing {sorted(expected-files)}, unexpected {sorted(files-expected)}")
     if args.index:
         checksums(directory)
     hashes = (directory / "SHA256SUMS").read_text(encoding="ascii").splitlines()
-    present = {p.name for p in directory.glob(NAME+"-*") if p.is_file()}
+    present = {p.name for p in release_files(directory)}
     require(hashes and len(hashes) == len(present), "Incorrect checksum file count")
     expected_web = None
     for line in hashes:

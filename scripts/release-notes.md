@@ -8,6 +8,7 @@ Stream audio between your computer, phone and browser on a local network. Microp
 | --- | --- |
 | Windows x64 / ARM64 | `-setup.exe` for installation, `.zip` for portable use |
 | Linux x64 / ARM64 | `.deb` for Debian and Ubuntu, `.AppImage` or `.tar.gz` for other PipeWire desktops |
+| Arch Linux | `audiorelaysharp-bin-…-x86_64.pkg.tar.zst` or `…-aarch64.pkg.tar.zst` · [pacman and AUR instructions / 安装指南](https://github.com/mysteriousmy/AudioRelaySharp/blob/main/docs/aur.md) |
 | macOS 15+ | Universal `.dmg` or `.zip` for Apple Silicon and Intel |
 | Android 8+ | `android.apk` for arm64-v8a and x86_64 |
 | Web | Included with desktop builds. The standalone client is in `web.zip`. |

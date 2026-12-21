@@ -43,6 +43,7 @@ Get the assets from the [latest GitHub Release](https://github.com/mysteriousmy/
 | Windows x64 or ARM64 | `win-x64-setup.exe` or `win-arm64-setup.exe` | Install for your user and open AudioRelaySharp from Start. |
 | Windows portable | `win-x64.zip` or `win-arm64.zip` | Extract the entire archive. Keep `Web` and `datachannel.dll` beside `AudioRelaySharp.exe`. |
 | Debian and Ubuntu | `linux-x64.deb` or `linux-arm64.deb` | Install with APT. Start from the applications menu or run `audiorelaysharp`. |
+| Arch Linux and derivatives | `audiorelaysharp-bin-…-x86_64.pkg.tar.zst` or `…-aarch64.pkg.tar.zst` | Use pacman. For v0.2.5, download [the Arch workflow artifact](docs/aur.md#install-on-arch-linux). |
 | Other Linux distributions | `linux-x64.AppImage` or `linux-arm64.AppImage` | Make the file executable and run it. The matching `.tar.gz` is also available. |
 | macOS 15 or newer | `osx-universal.dmg` or `osx-universal.zip` | Open the disk image and drag the app to Applications, or extract the entire app bundle. One build covers Apple Silicon and Intel. |
 | Android 8 or newer | `android.apk` | Install on an arm64-v8a or x86_64 device. Grant microphone permission only when sending your mic. |
@@ -61,6 +62,9 @@ Use a desktop session with PipeWire, a session manager such as WirePlumber, and 
 # Debian / Ubuntu
 sudo apt install ./AudioRelaySharp-*-linux-x64.deb
 
+# Arch Linux, in a folder containing one release
+sudo pacman -U --needed ./audiorelaysharp-bin-*-"$(uname -m)".pkg.tar.zst
+
 # AppImage
 chmod +x AudioRelaySharp-*-linux-x64.AppImage
 ./AudioRelaySharp-*-linux-x64.AppImage
@@ -69,6 +73,8 @@ chmod +x AudioRelaySharp-*-linux-x64.AppImage
 tar -xzf AudioRelaySharp-*-linux-x64.tar.gz
 ./AudioRelaySharp-*-linux-x64/AudioRelaySharp
 ```
+
+**Arch Linux** — The local package includes the web player, launcher, desktop entry and icons. See [Arch installation and AUR status](docs/aur.md) for verification, local builds with `paru`, and the `paru` and `yay` commands to use after the first AUR upload.
 
 The release builds target Ubuntu 22.04 or newer and distributions with comparable system libraries. The Debian package requires glibc 2.35 or newer. If FUSE is unavailable, run the AppImage with `--appimage-extract-and-run`. On Wayland the client connects directly to the compositor. To force a backend, quit the running instance and set `AWAUI_LINUX_BACKEND=x11` or `AWAUI_LINUX_BACKEND=wayland` before the launch command. On niri, minimize hides the window. Launch the app again to restore the same session.
 

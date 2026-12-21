@@ -33,6 +33,7 @@
 | Windows 安装版 | 按架构选择 `win-x64-setup.exe` 或 `win-arm64-setup.exe`，安装到当前用户目录后从开始菜单启动。安装器不会自动安装驱动。 |
 | Windows 便携版 | 解压 `win-x64.zip` 或 `win-arm64.zip`，打开 `AudioRelaySharp.exe`。请保留旁边的 `Web` 文件夹和 `datachannel.dll`。 |
 | Debian、Ubuntu | 选择 `linux-x64.deb` 或 `linux-arm64.deb`。用 APT 安装后从应用菜单启动，或执行 `audiorelaysharp`。 |
+| Arch Linux 及衍生版 | 用 pacman 安装文件名以 `x86_64.pkg.tar.zst` 或 `aarch64.pkg.tar.zst` 结尾的包。v0.2.5 请从 [Arch 构建记录](docs/aur.md#arch-linux-安装)下载。 |
 | 其他 Linux | 选择 `linux-x64.AppImage` 或 `linux-arm64.AppImage`，添加执行权限后直接运行。也可以下载同架构的 `.tar.gz`。 |
 | macOS 15+ | 打开 `osx-universal.dmg`，把应用拖到「应用程序」。也可以解压 `osx-universal.zip`，保留完整的 `AudioRelaySharp.app`。同一份应用支持 Apple Silicon 和 Intel。 |
 | Android 8+ | 安装 `android.apk`，支持 arm64-v8a 和 x86_64。按需允许局域网和通知权限，发送麦克风时再授予录音权限。 |
@@ -47,6 +48,9 @@
 # Debian 或 Ubuntu
 sudo apt install ./AudioRelaySharp-*-linux-x64.deb
 
+# Arch Linux，目录中只保留一个版本
+sudo pacman -U --needed ./audiorelaysharp-bin-*-"$(uname -m)".pkg.tar.zst
+
 # AppImage
 chmod +x AudioRelaySharp-*-linux-x64.AppImage
 ./AudioRelaySharp-*-linux-x64.AppImage
@@ -55,6 +59,8 @@ chmod +x AudioRelaySharp-*-linux-x64.AppImage
 tar -xzf AudioRelaySharp-*-linux-x64.tar.gz
 ./AudioRelaySharp-*-linux-x64/AudioRelaySharp
 ```
+
+**Arch Linux** 安装包内含网页播放器、命令行入口、应用菜单项和图标。校验方式、本地 `paru` 构建，以及 AUR 首次上架后可用的 `paru` 和 `yay` 命令，见 [Arch 安装与 AUR 发布指南](docs/aur.md#arch-linux-安装)。
 
 Linux 发布包以 Ubuntu 22.04 及以上版本或具备同等系统库的发行版为目标，DEB 要求 glibc 2.35 或更高版本。如果系统没有 FUSE，可以在运行 AppImage 时加上 `--appimage-extract-and-run`。
 
