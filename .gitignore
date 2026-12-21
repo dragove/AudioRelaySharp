@@ -11,3 +11,12 @@ TestResults/
 __pycache__/
 *.pyc
 *.p12
+*.pem
+*.key
+*.pass
+.env
+.env.*
+instance.lock
+settings.json
+.DS_Store
+*.binlog

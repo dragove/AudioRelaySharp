@@ -1,117 +1,183 @@
-# AudioRelaySharp
+<p align="center"><img src="assets/relay-128.png" width="76" alt=""></p>
 
-**在同一局域网内，把电脑声音传给手机，把手机用作麦克风，或者为不同应用分配独立的播放与录音设备。** 支持双向传输、多设备同时连接、USB 网络共享和浏览器接入。无账号、广告、订阅或麦克风时长限制。
+<h1 align="center">AudioRelaySharp</h1>
 
-[快速开始](#快速开始) · [构建与打包](docs/build.md) · [架构与安全](docs/architecture.md) · [测试报告](docs/verification.md) · [English](docs/english.md)
+<p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
 
-![AudioRelaySharp 传输台](docs/images/desktop.png)
-
-<p>
-  <img src="docs/images/android.png" width="30%" alt="Android 双向音频">
-  <img src="docs/images/metrics.png" width="30%" alt="网络与播放设备统计">
-  <img src="docs/images/browser.png" width="33%" alt="浏览器双向连接">
+<p align="center">
+  <a href="https://github.com/mysteriousmy/AudioRelaySharp/releases/latest">Download</a> ·
+  <a href="#installation">Install</a> · <a href="#first-connection">First connection</a> ·
+  <a href="#build-from-source">Build</a> · <a href="#license">License</a>
 </p>
 
-## 快速开始
+Listen to computer audio on your phone, turn a phone into a meeting microphone, or send different apps to different devices. AudioRelaySharp streams over your local network or USB tethering. The microphone, multi-device routing and all quality settings are free. There are no accounts, ads, subscriptions or time limits.
 
-Linux x64 和源码预览包已更新至 0.2.4，位于 `artifacts/release/`，同目录的 `SHA256SUMS` 用于校验。Windows、macOS 和独立浏览器包继续使用 0.2.3，Android 使用 0.2.2，校验文件名分别为 `SHA256SUMS-0.2.3` 和 `SHA256SUMS-0.2.2`。从源码下载后请先按[构建说明](docs/build.md)生成安装包。原生客户端互通使用本项目的协议，无法连接官方 AudioRelay 服务端。
+This independent project uses its own protocol. Use AudioRelaySharp on the other device or open the included web player. The official AudioRelay apps use a different protocol.
 
-| 平台 | 使用方式 |
-| --- | --- |
-| Linux x64 | 解压 `linux-x64.tar.gz`，进入解压目录运行 `./AudioRelaySharp`。需 glibc、OpenSSL、ICU、PipeWire 和会话管理器，建议安装 WirePlumber 和包含 `pw-dump` 的工具包。支持 Wayland 与 X11，显卡兼容性问题可尝试 `./AudioRelaySharp --software`。 |
-| Windows x64 | 解压 `win-x64.zip` 后打开 `AudioRelaySharp.exe`，保留旁边的 Web 文件夹。建议使用 Windows 10 22H2 或 Windows 11。播放器和系统声音采集无需添加驱动。预览版 EXE 未做 Authenticode 签名。 |
-| macOS 15+ | 解压 `osx-universal.zip` 后保留完整的 `AudioRelaySharp.app`。同一个包支持 Apple Silicon 和 Intel。当前仅有 ad-hoc 签名，未公证，Gatekeeper 可能阻止运行。详见 [Mac 测试与构建](docs/macos.md)。 |
-| Android | 安装 `android.apk`。Android 8 起，ARM64 或 x86_64。当前 APK 用开发测试证书签名。允许局域网和通知权限，需要发送时再授予录音权限。 |
-| 浏览器 | 电脑上点击「浏览器连接」并开启，手机扫码或用现代浏览器访问电脑给出的 HTTPS 地址。桌面包内含网页，无需另行下载 Web 包。 |
+![Desktop studio showing nearby devices, quality and buffer settings](docs/images/desktop.png)
 
-在 Mac 上首次使用时，按需允许本地网络、系统音频录制或麦克风访问。应用内可打开「设置 → Mac 音频与权限」查看说明。
+## Features
 
-Windows 把最小化、最大化或还原、关闭放在应用顶栏右侧。拖动空白处移动窗口，双击切换最大化，右键打开系统菜单。启用「关闭到托盘」后，点 × 继续后台传输，从托盘菜单选择「退出」可完全关闭。Mac 保留左上角的系统红黄绿按钮。
-
-### 电脑声音传给手机
-
-1. 两端加入同一 Wi-Fi。在电脑「音频路由 → 其他设备连接我」中，发送源选择「系统播放声音」，返回「传输台」开启共享。
-2. 手机上点附近电脑的「连接」。若列表为空，输入电脑传输台显示的 IPv4 地址和可选端口。手机保持「发送给对方」关闭、「接收音频到」默认扬声器。
-3. 首次连接核对两端的六位数和传输方向，确认一致后允许。后续连接会记住授权。更换采集或播放端点可能需要再次确认。
-4. 电脑播放音乐。连接卡片上的两条电平分别表示本机发送与接收。点曲线图标可查看往返、排队、抖动、缺帧、时钟补偿和重新缓冲次数。
-
-默认监听保留电脑本身的播放。想只让手机出声，可把音乐应用的输出改到下面介绍的虚拟扬声器。不同系统中直接静音实体扬声器也可能使监听信号静音。
-
-### 手机当电脑麦克风
-
-- **Linux** 在电脑「其他设备连接我」的接收端选择「独立虚拟麦克风」。手机连接时发送端选择默认麦克风。连接后在会议软件中选带有手机名称的 AudioRelaySharp 录音设备，断开后自动移除。
-- **Windows** 在电脑接收端选择虚拟线的播放端，如 **CABLE Input**。在会议软件中选配对的录音端，如 **CABLE Output**。可用现有虚拟线或按[VB-CABLE 指南](docs/VB-CABLE.md)安装。
-- **macOS** 接收端选择已安装的 BlackHole 2ch 等虚拟设备，在会议软件中将同一设备选为麦克风。普通扬声器保持为系统输出。仅分享 Mac 系统声音时无需安装驱动。
-- **双向对讲** 在两台设备同时保留发送和接收，建议戴耳机。Android 的设置可以启用设备提供的回声消除、降噪和音频焦点。
-- **只用麦克风** 在手机连接对话框中关闭接收。传输中可单独静音、调节发送增益或暂停所有音频。暂停保持连接和音频设备，若要释放录音权限占用请断开，或在 Android 通知栏点「停止全部」。
-
-### 多台设备独立路由
-
-例如，想把游戏送到平板、音乐送到手机，并把两台设备的麦克风分别交给两个录音程序。
-
-1. Linux 主机选「独立虚拟扬声器」和「独立虚拟麦克风」，打开共享。平板和手机分别选择双向连接。
-2. 在系统音量面板里，让游戏输出到平板对应的虚拟扬声器，音乐输出到手机对应的扬声器。录音程序分别选择对应的虚拟麦克风。
-3. 每台设备可独立调整音量、静音或断开。点连接卡片的调节图标保存独立路由，重连生效。需要把同一音源发给多台设备时直接选同一个物理输入或系统监听。
-
-Windows 使用 WASAPI Loopback 监听选定的播放端点。每条独立应用路径需要相应的现有音频端点。项目没有自写内核驱动。各设备独立跟踪自己的播放时钟，不提供多房间采样级同步。
-
-### 手机声音传给电脑或另一台手机
-
-Android 10 及以上可以在「其他设备连接我」中选择「应用播放声音」，打开共享并按系统提示授权。接收端发现手机后连接。也可由手机主动连接，在发送源中选择应用声音。系统和源应用决定哪些音频可以捕获，通话、受保护内容或禁止内录的应用可能没有声音。结束系统授权会停止相关路由。
-
-### 浏览器和 USB
-
-- **浏览器** 打开桌面端的「浏览器连接」，选择正确的网卡。电脑使用本机自签名证书，先在浏览器证书详情中核对完整 SHA-256 指纹，再验证本次六位配对码。无法核验时请改用原生客户端。每次浏览器访问都需要电脑确认，可选收听、麦克风或双向。连接断开或关闭页面将释放浏览器音频。
-- **USB** 用数据线连接，在 Android 设置中打开 USB 网络共享，等待电脑获得地址。两端按普通局域网方式连接。发现失败时，在手机输入电脑 USB 网卡的 IPv4 地址。无需 USB 调试。网络共享可能影响移动流量或默认网络。
-
-## 主题颜色
-
-在桌面或 Android 打开「设置 → 主题颜色」，在网页点击右上角的彩色音柱。六张波形预览分别对应薄荷青、海湾蓝、暮光紫、樱花粉、暖阳橙和青柠绿。点选立即生效，深色与浅色独立切换。每台设备独立保存外观，网页按访问地址记忆。
-
-![设置页的六种配色](docs/images/themes.png)
-
-切换时控件平滑变色，选中的波形会亮起一次。开启「减少动态效果」后直接换色。原生端也可以点窗口顶部的太阳或月亮切换明暗，保留当前主题颜色。
-
-## 音质和缓冲由谁决定
-
-**谁发起连接，谁选音质。谁在听，谁调自己的播放缓冲。** 例如电脑开启共享，手机点「连接」，电脑就按手机选的音质发送。手机同时回传麦克风时，两路使用同一档音质。手机的播放缓冲只管自己听到的电脑声音，电脑上的缓冲只管收到的手机麦克风。另一台平板或网页可以另选一档。
-
-桌面、Android 和浏览器新配置默认使用 **Opus 128 kbps** 和 **电影游戏 · 10 ms**。原生端优先使用该设备的独立路由，未单独设置时才用传输台的默认值。升级保留原有偏好。网页按访问地址保存在本地浏览器中。
+- **Listen, speak, or do both.** Capture system playback or a microphone. Mix and match send and receive directions for each connection. Pause all streams or change individual levels.
+- **Route several devices at once.** On Linux, get a separate PipeWire speaker and microphone for each peer. On Windows and macOS, select an existing audio endpoint or virtual cable.
+- **Connect locally.** Discover nearby devices, enter an address manually or scan the desktop QR code. Review the requested directions and pair devices before sending audio.
+- **Tune the stream.** Choose Opus or PCM, adjust the playback buffer while listening and inspect jitter, lost packets, queue depth and clock drift.
+- **Use the same controls across devices.** Switch languages, pick one of six accent colors, use light or dark mode and reduce motion. Windows and Linux share a custom title bar. Linux supports native Wayland and X11.
 
 <p>
-  <img src="docs/images/quality.png" width="32%" alt="浏览器音频质量，含 450 kbps 和 PCM">
-  <img src="docs/images/buffers.png" width="32%" alt="播放缓冲的四种预设和自定义">
-  <img src="docs/images/custom.png" width="32%" alt="自定义缓冲滑条">
+  <img src="docs/images/android.png" width="30%" alt="Android with a two-way stream">
+  <img src="docs/images/metrics.png" width="30%" alt="Live connection statistics">
+  <img src="docs/images/browser.png" width="33%" alt="Web player with volume and quality controls">
 </p>
 
-- **音频质量** 可选 Opus 10、24、32、64、96、128、160、256、450 kbps，或 PCM 16 bit。Opus 是可变码率，前 3 档采用单声道。10 kbps 为语音优化，最低缓冲 40 ms。PCM 每方向约 1536 kbps，未计协议开销。更换音质需重新连接。
-- **播放缓冲** 选择「自动」随网络调整，「电影游戏」10 ms，「普通」25 ms，「听音乐」100 ms。选「自定义」才会显示 5–200 ms 滑条，步长 5 ms。可以边听边调。增大缓冲时可能短暂停顿，调小时会跳过积压的音频。
-- **浏览器** 在「传输方向」下方设置。仅发麦克风时隐藏本地播放选项。连接期间音质锁定，收听时可以随时调节音量和缓冲。桌面安装包已经带有配套网页。单独更新网页时请同步更新桌面端。
-- **原生协议** 任一方指定 TCP 则用 TCP。否则任一方指定 UDP 时只用 UDP。双方都选自动时优先 UDP，探测失败再用 TCP。网页在可用时使用 WebRTC，协商失败时走 WSS。Mac 预览包不附带 libdatachannel，默认走 WSS。
+## Installation
 
-缓冲档位表示希望预留的播放时间。比如选了 10 ms，如果声卡在 48 kHz 下每次交付 2,048 帧，单次回调就覆盖约 43 ms。播放器会为这一批音频预留空间，避免在下一批到达前播空。在原生端，点击连接卡片上的曲线图标即可查看当前目标和实际排队时间。
+Get the assets from the [latest GitHub Release](https://github.com/mysteriousmy/AudioRelaySharp/releases/latest). Match the filename suffix below. Use **x64** for 64-bit Intel/AMD, **arm64** for 64-bit Arm. Native packages include the application runtime. A .NET SDK is only needed for building from source.
 
-## 让声音稳定、及时
+| Platform | Choose a file | How to start |
+| --- | --- | --- |
+| Windows x64 or ARM64 | `win-x64-setup.exe` or `win-arm64-setup.exe` | Install for your user and open AudioRelaySharp from Start. |
+| Windows portable | `win-x64.zip` or `win-arm64.zip` | Extract the entire archive. Keep `Web` and `datachannel.dll` beside `AudioRelaySharp.exe`. |
+| Debian and Ubuntu | `linux-x64.deb` or `linux-arm64.deb` | Install with APT. Start from the applications menu or run `audiorelaysharp`. |
+| Other Linux distributions | `linux-x64.AppImage` or `linux-arm64.AppImage` | Make the file executable and run it. The matching `.tar.gz` is also available. |
+| macOS 15 or newer | `osx-universal.dmg` or `osx-universal.zip` | Open the disk image and drag the app to Applications, or extract the entire app bundle. One build covers Apple Silicon and Intel. |
+| Android 8 or newer | `android.apk` | Install on an arm64-v8a or x86_64 device. Grant microphone permission only when sending your mic. |
+| Web browser | Included in each desktop package | Choose **Web player** on the computer. `web.zip` is the matching static client for a desktop server. |
+| Developers | `source.zip` | Includes the source, fonts, build scripts and GitHub Actions workflows. |
 
-| 现象 | 建议 |
+### Windows
+
+Windows uses WASAPI loopback for desktop playback. No virtual driver is needed for listening. The optional VB-CABLE ZIP stays unopened until you choose to install it. The Setup program installs the app only. The EXE and installer are unsigned. Verify the release checksums before running them. The optional WebRTC library may need the [Microsoft Visual C++ runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist). The web player can also use secure WebSockets.
+
+### Linux
+
+Use a desktop session with PipeWire, a session manager such as WirePlumber, and the PipeWire tools including `pw-dump`. Portable builds also depend on system glibc, OpenSSL and ICU. Run `uname -m` to choose between `x86_64` and `aarch64`. In a directory containing one release, choose **one** of the following examples. Replace `x64` with `arm64` where appropriate.
+
+```sh
+# Debian / Ubuntu
+sudo apt install ./AudioRelaySharp-*-linux-x64.deb
+
+# AppImage
+chmod +x AudioRelaySharp-*-linux-x64.AppImage
+./AudioRelaySharp-*-linux-x64.AppImage
+
+# Portable archive
+tar -xzf AudioRelaySharp-*-linux-x64.tar.gz
+./AudioRelaySharp-*-linux-x64/AudioRelaySharp
+```
+
+If FUSE is unavailable, run the AppImage with `--appimage-extract-and-run`. On Wayland the client connects directly to the compositor. To force a backend, quit the running instance and set `AWAUI_LINUX_BACKEND=x11` or `AWAUI_LINUX_BACKEND=wayland` before the launch command. On niri, minimize hides the window. Launch the app again to restore the same session.
+
+### macOS and Android
+
+- **Mac** — This build is ad-hoc signed. It has no Apple Developer ID signature or notarization, so Gatekeeper may block it. Follow your system's security policy. See the [Mac guide](docs/macos.md) for local builds and permissions. Grant local network, system audio or microphone access as needed.
+- **Android** — Releases starting with v0.2.5 use a dedicated signing certificate. An older development-signed APK cannot be upgraded in place. Uninstalling it removes local settings and pairings. Future releases signed with the same key can update the app normally. Android 10 or later is required to capture eligible app playback.
+
+### Verify a download
+
+Download `SHA256SUMS` beside the assets from the same release. On Linux run `sha256sum --ignore-missing -c SHA256SUMS`. On macOS use `shasum -a 256 FILE`, or use `Get-FileHash FILE -Algorithm SHA256` in PowerShell. Compare the result for the exact filename. A matching digest checks file integrity. Code signing is a separate check.
+
+## First connection
+
+### Listen to your computer on a phone
+
+1. Put both devices on the same trusted network. If the UI opens in Chinese, select **设置 → English** on each device.
+2. On the computer, open **Routing → When others connect**. Set **Send from** to **System audio** or a specific playback device. Go back to **Studio** and select **Share audio**.
+3. On the phone, choose the computer in **Devices → Connect**. Select your speaker or headphones under **Receive on**. Leave sending off if you only want to listen.
+4. Compare the six digits on both screens. Confirm the requested directions on the computer. Start a song and check the level meter. If discovery fails, enter the computer's IPv4 address, optionally followed by its port.
+5. Open the chart on the device card for live statistics. **Pause** keeps the session open. **End** disconnects and releases the route.
+
+### Use your phone as a microphone
+
+On the computer, enable receiving under **When others connect**. On the phone, select **Default microphone** as the source. Turn receiving off for microphone-only use, or wear headphones when streaming both ways. Pick the matching device in your meeting or recording app.
+
+| Computer | Receive phone audio on | Select as the meeting microphone |
+| --- | --- | --- |
+| Linux | A separate virtual microphone | The AudioRelaySharp input named for your phone |
+| Windows | The playback side of a virtual cable, e.g. **CABLE Input** | **CABLE Output** |
+| macOS | An installed virtual device such as [BlackHole 2ch](https://github.com/ExistentialAudio/BlackHole) | The same virtual device |
+
+Windows users can use an existing cable or follow the [VB-CABLE guide](docs/VB-CABLE.md). To stop recording, disconnect the stream or stop sharing from the Android notification.
+
+### Send different apps to different devices
+
+On Linux, choose an independent virtual speaker and microphone for incoming connections. Connect a phone and a tablet. In the system mixer, route the music player to the phone's virtual speaker and a game to the tablet's. Each device has independent gain and mute controls. Virtual devices disappear on disconnect. The devices follow separate playback clocks, so this is unsuitable for sample-synchronized multi-room playback.
+
+### Browser, Android playback and USB
+
+- **Browser** — Open **Web player** on the computer, enable access, choose the correct network address and scan the QR code. Compare the full SHA-256 certificate fingerprint before trusting the self-signed site. If you cannot verify it, use a native client. Pick listen, microphone or both. The desktop asks for approval each time.
+- **Android playback** — Choose app audio as the source and accept the Android system capture prompt. Protected media, calls and apps that disallow capture can be silent.
+- **USB** — Connect a data cable and enable Android USB tethering. Scan again or enter the computer's USB interface address. USB debugging is unnecessary. Tethering can change the default network or use mobile data.
+
+## Quality and latency
+
+**The device that connects chooses the codec for both directions. Each listener controls its own playback buffer.** If a phone connects to a computer, the phone chooses the quality. The computer can still adjust how much of the returning microphone stream it buffers. A second phone can choose different settings.
+
+| Setting | Choices |
 | --- | --- |
-| 首次使用 | 保持 128 kbps、传输自动和电影游戏低缓冲。稳定的有线或 USB 网络可以尝试 PCM。 |
-| 想降低延迟 | 从 10 ms 开始，网络稳定时可尝试自定义 5 ms。音频帧长和播放设备的处理块会限制实际缓冲。连接统计中可以查看实际目标值。 |
-| 断续或越来越慢 | 比较排队、迟到、重新缓冲和设备欠载。可增大缓冲，改用 USB，或关闭 Android 低延迟选项后重连。蓝牙编解码会引入额外延迟。 |
-| 发现不到 | 确认对方开启共享、路由器未隔离客户端、授权正确。使用手动 IP。仅在可信局域网放行 UDP 24831、TCP 和 UDP 24832。网页另需 TCP 24833，WebRTC 会协商额外的本地 UDP 端口。 |
-| 连接后无声 | 检查双方的发送与接收是否匹配、设备电平和应用路由。虚拟扬声器只有在一个程序向它播放时才有声音。更换音频设备后刷新列表并重新连接。 |
-| 更换系统或证书 | 核验对方身份后在「设置」清除配对和历史记录，再重新配对。该操作会断开当前连接并删除所有已保存的授权、地址及独立路由。 |
+| Default | Opus 128 kbps, Movies & games, 10 ms, automatic native transport |
+| Codec | Opus 10, 24, 32, 64, 96, 128, 160, 256 or 450 kbps, or 16-bit PCM at 1536 kbps per direction |
+| Buffer | Auto, Movies & games 10 ms, Normal 25 ms, Music 100 ms, or Custom 5–200 ms in 5 ms steps |
+| Transport | Native Auto prefers UDP with TCP fallback. A TCP preference takes priority, otherwise forced UDP requires UDP. The web player uses WebRTC or WSS. |
 
-传输台显示的往返时间只衡量控制路径。具体的回环测试方法与限制见[测试报告](docs/verification.md)。需要降低动画开销时，可在原生客户端的「设置」开启「减少动态效果」。
+Opus uses variable bitrate. The lowest three tiers encode mono. At 10 kbps the minimum buffer is 40 ms. A hardware callback can also raise the effective minimum. Reconnect after changing codec or devices. Adjust the buffer while listening. Per-device settings override global defaults.
 
-Windows、Linux 和 Android 启动时优先尝试 Vulkan。macOS 使用 AppKit 和 Metal。打开「设置」并滚动到底部即可查看当前窗口后端和实际渲染器。Vulkan 无法初始化时，Windows 会尝试 Direct3D 11，Linux 和 Android 真机会尝试 OpenGL ES。桌面端可加 `--software` 以软件模式启动。浏览器版由浏览器管理图形后端。
+<p>
+  <img src="docs/images/quality.png" width="32%" alt="Codec choices">
+  <img src="docs/images/buffers.png" width="32%" alt="Buffer presets">
+  <img src="docs/images/custom.png" width="32%" alt="Custom buffer slider">
+</p>
 
-Linux 与 Windows 共用自定义标题栏。拖动应用名称或顶栏空白处移动窗口，双击最大化或还原，也可使用右上角的三个按钮。普通窗口的四边和四角都能调整大小。原生 Wayland 上的 niri 会把最小化处理为收起到后台，再次启动应用即可唤回同一个窗口。
+## Troubleshooting
 
-Linux 默认优先使用原生 Wayland。也可以用 `AWAUI_LINUX_BACKEND=wayland ./AudioRelaySharp` 或 `AWAUI_LINUX_BACKEND=x11 ./AudioRelaySharp` 指定后端。自动选择逻辑及诊断命令见[构建说明](docs/build.md#linux-x64)。
+- **Can't find a device** — Check sharing, local network permissions and router client isolation. Restrict firewall access to trusted networks. Defaults are UDP 24831 for discovery, TCP/UDP 24832 for native sessions and TCP 24833 for the web player. WebRTC negotiates additional UDP ports.
+- **Dropouts or delay** — Try Auto or Normal buffering. Check lost packets and underruns, then compare USB with Wi-Fi. The displayed RTT measures the control path. Bluetooth and audio hardware can add latency.
+- **No sound** — Check both routing directions and mute states. A virtual speaker needs an application playing to it. Refresh and reconnect after changing physical devices.
+- **Graphics issues** — Inspect the renderer in Settings. Windows, Linux and Android prefer Vulkan. Windows can fall back to Direct3D 11, Linux and Android to OpenGL ES. macOS uses Metal. Try `--software` on the desktop or enable **Reduce motion**.
+- **Appearance** — Pick Mint, Ocean, Iris, Rose, Amber or Lime in Settings. Use the sun or moon button to toggle light and dark mode. The web player stores preferences per site.
 
-## 开源与许可
+![Theme and accessibility settings](docs/images/themes.png)
 
-项目代码使用 [MIT](LICENSE)，详见[第三方说明](THIRD_PARTY.md)。本项目独立开发，与 AudioRelay 及 VB-Audio 无隶属关系。
+## Build from source
 
-Windows 标准包附带由 [VB-Audio](https://www.vb-cable.com/) 提供的未修改 VB-CABLE 基础包。VB-CABLE 采用 Donationware 模式，欢迎[捐赠或购买许可](https://vb-audio.com/Services/licensing.htm)。机构部署请查阅原厂条款。
+Install .NET SDK 11.0.100 or a compatible .NET 11 update, Python 3.10+ and Node.js 22+. The solution builds the desktop projects and tests. Android and Web are separate workloads.
+
+```sh
+git clone https://github.com/mysteriousmy/AudioRelaySharp.git
+cd AudioRelaySharp
+dotnet build AudioRelaySharp.slnx -c Release
+dotnet test tests/Relay.Tests -c Release
+node --test tests/Browser/audio.test.mjs
+dotnet run --project src/Desktop
+```
+
+For distribution, build the browser once. Then run the command for your target OS. Use `python` in place of `python3` where applicable.
+
+```sh
+dotnet workload install wasm-tools
+dotnet publish src/Browser -c Release -o artifacts/browser
+python3 scripts/release.py web source --web-dir artifacts/browser/wwwroot
+
+# Linux, with Clang, zlib headers, dpkg and squashfs-tools
+python3 scripts/release.py linux-x64 --installers --web-dir artifacts/browser/wwwroot
+# Windows, with Visual Studio C++ tools, Windows SDK and Inno Setup 6.3+
+python3 scripts/release.py win-x64 --installers --web-dir artifacts/browser/wwwroot
+# macOS 15+, with Xcode command line tools
+python3 scripts/release.py osx-universal --installers --web-dir artifacts/browser/wwwroot
+
+# Android, with JDK, Android SDK 37 and NDK 28.2.13676358
+dotnet workload install android
+python3 scripts/release.py android
+
+python3 scripts/check-release.py
+```
+
+Use `linux-arm64` or `win-arm64` on an Arm build host. Omit `--installers` for portable packages. Desktop and Android releases use NativeAOT. The browser uses WebAssembly AOT. Local APKs use a development key unless you supply your own signing configuration. See the [build guide](docs/build.md), [architecture](docs/architecture.md), [verification notes](docs/verification.md) and [release workflow](https://github.com/mysteriousmy/AudioRelaySharp/blob/main/.github/workflows/release.yml).
+
+## Acknowledgments
+
+Thanks to the contributors to [AwAUI](https://github.com/AwAUI/AwAUI) and [AwA.Arc](https://github.com/AwAUI/AwA.Arc) for the UI and icons, [.NET](https://github.com/dotnet/runtime) and [AotAnywhere](https://www.nuget.org/packages/StuDev.AotAnywhere) for the native toolchain, [PipeWire](https://pipewire.org/) for Linux routing, [Opus](https://opus-codec.org/) and [Concentus](https://github.com/lostromb/concentus) for audio coding, [libdatachannel](https://github.com/paullouisageneau/libdatachannel) for WebRTC, [QRCoder](https://github.com/codebude/QRCoder) for QR codes, [Noto](https://github.com/notofonts) for type, and [AppImage](https://appimage.org/) and [Inno Setup](https://jrsoftware.org/isinfo.php) for packaging.
+
+## License
+
+AudioRelaySharp is released under the [MIT License](LICENSE). Dependencies keep their [own licenses](THIRD_PARTY.md). The optional unchanged VB-CABLE package is donationware from [VB-Audio](https://www.vb-cable.com/). Please [support its authors and review the distribution terms](https://vb-audio.com/Services/licensing.htm). AudioRelaySharp is independent of AudioRelay and VB-Audio.
