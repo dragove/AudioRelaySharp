@@ -52,6 +52,16 @@ public sealed class NetworkTests
     static DeviceSet Devices(RelayEngine e) => (DeviceSet)e.Backend;
 
     [TestMethod]
+    public async Task IdleReceiverStopsWithoutWaitingForAnotherPeer()
+    {
+        var engine = Make("Idle");
+        engines.Remove(engine);
+        // Let the dedicated reader enter ReceiveFrom without generating any traffic.
+        await Task.Delay(100);
+        await Task.Run(engine.Dispose).WaitAsync(TimeSpan.FromSeconds(4));
+    }
+
+    [TestMethod]
     public void SinglePacketBufferUsesInitialDeviceHeadroomOnlyOnce()
     {
         var meter = new Meter();

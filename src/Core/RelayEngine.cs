@@ -141,6 +141,9 @@ public sealed class RelayEngine : IDisposable
         udpPort = ((IPEndPoint)udp.LocalEndPoint!).Port;
         udp.ReceiveBufferSize = 256 * 1024;
         udp.SendTimeout = 100;
+        // On Darwin, closing the socket cannot abort a blocking UDP receive.
+        // Bound the wait even if the local wake-up datagram is dropped.
+        if (OperatingSystem.IsMacOS()) udp.ReceiveTimeout = 1000;
         receiver = Task.Factory.StartNew(Receive, TaskCreationOptions.LongRunning);
         if (discovery && !loopbackOnly) Radar = new Discovery(profile, () => Hosting, Report);
     }
@@ -510,6 +513,7 @@ public sealed class RelayEngine : IDisposable
                     pipe.Receive(sender, bytes.AsSpan(0, size));
             }
             catch (ObjectDisposedException) { return; }
+            catch (SocketException e) when (e.SocketErrorCode is SocketError.TimedOut or SocketError.WouldBlock) { }
             catch (SocketException) { if (!quit.IsCancellationRequested) Thread.Sleep(5); }
         }
     }
@@ -517,6 +521,14 @@ public sealed class RelayEngine : IDisposable
     public void Dispose()
     {
         quit.Cancel();
+        if (OperatingSystem.IsMacOS() && !receiver.IsCompleted)
+        {
+            // Wake our own receive thread before disposing its handle. A one-byte
+            // datagram is always ignored, even if it arrives during a live stream.
+            try { udp.SendTo("\0"u8, new IPEndPoint(IPAddress.Loopback, udpPort)); }
+            catch (SocketException) { /* ReceiveTimeout is the fallback. */ }
+            catch (ObjectDisposedException) { }
+        }
         Serve(false);
         Radar?.Dispose();
         foreach (var link in links.Values) link.Disconnect();

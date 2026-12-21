@@ -166,7 +166,18 @@ def mac(staging: Path) -> Path:
         subprocess.run(["codesign", "--verify", "--strict", "--deep", app], check=True)
         binary = app / "Contents/MacOS" / APP
         subprocess.run(["lipo", binary, "-verify_arch", "x86_64", "arm64"], check=True)
-        subprocess.run([binary, "--check-local"], timeout=45, check=True)
+        with subprocess.Popen([binary, "--check-local"]) as check:
+            try:
+                status = check.wait(timeout=45)
+            except subprocess.TimeoutExpired:
+                # Keep a native stack trace for diagnosing a stalled shutdown.
+                try:
+                    subprocess.run(["sample", str(check.pid), "1", "-file", "/dev/stdout"], timeout=15)
+                finally:
+                    check.kill()
+                raise
+            if status:
+                raise SystemExit(f"Mounted app self-test failed ({status})")
     finally:
         subprocess.run(["hdiutil", "detach", mount], check=True)
     return dmg
