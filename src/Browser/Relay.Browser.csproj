@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+  <PropertyGroup>
+    <TargetFramework>net11.0-browser</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <RunAOTCompilation Condition="'$(Configuration)' == 'Release'">true</RunAOTCompilation>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="AwAUI.Browser.App" Version="$(AwVersion)" />
+    <Content Include="../../licenses/Noto-Latin-OFL.txt" Link="wwwroot/Noto-Latin-OFL.txt" CopyToPublishDirectory="PreserveNewest" />
+    <Compile Include="../UI/StudioStyle.cs" Link="StudioStyle.cs"/>
+    <Compile Include="../UI/StudioTheme.cs" Link="StudioTheme.cs"/>
+    <Compile Include="../UI/ThemePicker.cs" Link="ThemePicker.cs"/>
+    <Compile Include="../UI/Words.cs" Link="Words.cs"/>
+    <Compile Include="../UI/StudioArt.cs" Link="StudioArt.cs"/>
+    <Compile Include="../UI/StudioMotion.cs" Link="StudioMotion.cs"/>
+    <Compile Include="../Core/PlaybackBuffer.cs" Link="PlaybackBuffer.cs"/>
+    <Compile Include="../Core/AudioQuality.cs" Link="AudioQuality.cs"/>
+    <Compile Include="../UI/PlaybackPicker.cs" Link="PlaybackPicker.cs"/>
+  </ItemGroup>
+</Project>

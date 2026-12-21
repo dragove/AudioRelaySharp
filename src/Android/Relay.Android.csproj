@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0-android</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <SupportedOSPlatformVersion>26.0</SupportedOSPlatformVersion>
+    <ApplicationId>org.audiorelaysharp.app</ApplicationId>
+    <ApplicationTitle>AudioRelaySharp</ApplicationTitle>
+    <ApplicationVersion>4</ApplicationVersion>
+    <ApplicationDisplayVersion>$(Version)</ApplicationDisplayVersion>
+    <PublishAot>true</PublishAot>
+    <AndroidPackageFormats>apk</AndroidPackageFormats>
+    <RuntimeIdentifiers>android-arm64;android-x64</RuntimeIdentifiers>
+  </PropertyGroup>
+  <ItemGroup>
+    <AndroidAsset Include="../../LICENSE" Link="licenses/AudioRelaySharp.txt" />
+    <AndroidAsset Include="../../licenses/*.txt" Link="licenses/%(Filename)%(Extension)" />
+    <AndroidAsset Include="../../licenses/*.md" Link="licenses/%(Filename)%(Extension)" />
+    <ProjectReference Include="../UI/Relay.UI.csproj"/>
+    <PackageReference Include="AwAUI.Android.App" Version="$(AwVersion)"/>
+    <PackageReference Include="AwAUI.Rhi.Vulkan" Version="$(AwVersion)"/>
+    <Compile Include="../Native/VulkanFirstRenderer.cs" Link="VulkanFirstRenderer.cs"/>
+  </ItemGroup>
+</Project>

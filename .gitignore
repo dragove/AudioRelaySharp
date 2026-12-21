@@ -1,0 +1,13 @@
+bin/
+obj/
+artifacts/
+.vs/
+.idea/
+*.user
+*.keystore
+*.pfx
+*.jks
+TestResults/
+__pycache__/
+*.pyc
+*.p12

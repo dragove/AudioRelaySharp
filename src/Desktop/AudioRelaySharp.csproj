@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <ApplicationIcon>../../assets/relay.ico</ApplicationIcon>
+    <PublishAot>true</PublishAot>
+    <OptimizationPreference>Speed</OptimizationPreference>
+    <Win32Desktop Condition="$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('win')) or ('$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('Windows')))">true</Win32Desktop>
+    <MacDesktop Condition="$(RuntimeIdentifier.StartsWith('osx')) or ('$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('OSX')))">true</MacDesktop>
+    <DefineConstants Condition="'$(Win32Desktop)' == 'true'">$(DefineConstants);WIN32_DESKTOP</DefineConstants>
+    <DefineConstants Condition="'$(MacDesktop)' == 'true'">$(DefineConstants);MACOS_DESKTOP</DefineConstants>
+    <DefineConstants Condition="'$(Win32Desktop)' != 'true' and '$(MacDesktop)' != 'true'">$(DefineConstants);LINUX_DESKTOP</DefineConstants>
+    <AppleMinOSVersion Condition="'$(MacDesktop)' == 'true'">15.0</AppleMinOSVersion>
+    <UseAotAnywhere Condition="('$(Win32Desktop)' == 'true' and !$([MSBuild]::IsOSPlatform('Windows'))) or ('$(MacDesktop)' == 'true' and !$([MSBuild]::IsOSPlatform('OSX')))">true</UseAotAnywhere>
+  </PropertyGroup>
+  <!-- Import the SDK props during restore so a clean cross build obtains the host Zig toolchain.
+       Native builds use the platform SDK. The package injects its targets via NuGet. -->
+  <Import Project="Sdk.props" Sdk="StuDev.AotAnywhere" Version="1.2.1" Condition="'$(UseAotAnywhere)' == 'true'"/>
+  <Target Name="UseCrossAppleSysroot" AfterTargets="SetAppleSysroot" Condition="'$(UseAotAnywhere)' == 'true' and '$(MacDesktop)' == 'true'">
+    <PropertyGroup>
+      <SysRoot Condition="'$(SysRoot)' == ''">$(AotAnywhereAppleSysroot)</SysRoot>
+      <UseLdClassicXCodeLinker>false</UseLdClassicXCodeLinker>
+    </PropertyGroup>
+  </Target>
+  <ItemGroup>
+    <ProjectReference Include="../UI/Relay.UI.csproj"/>
+    <!-- Desktop.App 0.3.0-preview.1 strips Vulkan runtime assets on Windows. -->
+    <PackageReference Include="AwAUI.Desktop.Windows" Version="$(AwVersion)" Condition="'$(Win32Desktop)' == 'true'"/>
+    <EmbeddedResource Include="../../assets/relay-128.png" LogicalName="Relay.Window.png" Condition="'$(MacDesktop)' != 'true'"/>
+    <PackageReference Include="AwAUI.Desktop.macOS" Version="$(AwVersion)" Condition="'$(MacDesktop)' == 'true'"/>
+    <PackageReference Include="AwAUI.Desktop.Linux" Version="$(AwVersion)" Condition="'$(Win32Desktop)' != 'true' and '$(MacDesktop)' != 'true'"/>
+    <PackageReference Include="AwAUI.Rhi.Vulkan" Version="$(AwVersion)" Condition="'$(MacDesktop)' != 'true'"/>
+    <Compile Include="../Native/VulkanFirstRenderer.cs" Link="VulkanFirstRenderer.cs" Condition="'$(MacDesktop)' != 'true'"/>
+    <Compile Remove="Mac/*.cs" Condition="'$(MacDesktop)' != 'true'"/>
+    <Compile Remove="Linux/*.cs" Condition="'$(Win32Desktop)' == 'true' or '$(MacDesktop)' == 'true'"/>
+    <FrameworkReference Include="Microsoft.AspNetCore.App"/>
+  </ItemGroup>
+  <!-- Unmodified optional MPL library. See THIRD_PARTY.md for its source and license. -->
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'win-x64'">
+    <PackageReference Include="MediaToolkit.WebRtc.Native.win-x64" Version="0.24.6.1"
+                      PrivateAssets="all" GeneratePathProperty="true" ExcludeAssets="all" />
+    <None Include="$(PkgMediaToolkit_WebRtc_Native_win-x64)/native/win-x64/datachannel.dll"
+          Link="datachannel.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

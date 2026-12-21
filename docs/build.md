@@ -1,0 +1,149 @@
+# 构建、测试与发布
+
+## 基础环境
+
+使用 .NET SDK 11.0.100 或匹配 `global.json` 的 11.0 更新版。根解决方案包含桌面、公共界面、核心和测试。Android 和浏览器各自独立构建，普通桌面开发不需要安装移动工作负载。
+
+```sh
+dotnet build -c Release
+dotnet test tests/Relay.Tests -c Release
+node --test tests/Browser/audio.test.mjs
+dotnet run --project src/Desktop
+```
+
+开发运行使用常规 .NET 构建。发布脚本对 Windows、Linux、macOS、Android 使用项目中启用的 `PublishAot`，Web 使用 `RunAOTCompilation`。所有版本都不要求终端用户另装 .NET。不要把浏览器的 WebAssembly AOT 与原生平台的 NativeAOT 混为同一工具链。[.NET WebAssembly 构建工具](https://learn.microsoft.com/aspnet/core/blazor/webassembly-build-tools-and-aot)和 [Native AOT 部署](https://learn.microsoft.com/dotnet/core/deploying/native-aot/)分别介绍两者。
+
+依赖版本固定在各项目和 `Directory.Build.props`。当前使用已发布的 AwAUI 0.3.0-preview.1，配合 Arc.Core 0.3.0-preview.2。未引入本地未发布 PR 快照。若要验证上游新修复，可将成套 AwAUI 包发布到本地 NuGet 源并覆盖 `AwVersion`，同时核对 Arc 版本，重新验证两种 Linux 后端和移动端。
+
+## 生成可分发包
+
+打包脚本使用 Python 3.10+ 标准库。默认输出到 `artifacts/release/`，只在本地构建。脚本为桌面包同时构建浏览器客户端。每次建议在同一工作区按顺序发布不同 RID，避免共享的中间产物互相覆盖。
+
+### Linux x64
+
+安装 Clang、链接器、zlib 开发包和 Python 3。Ubuntu / Debian 的常用构建包包括 `clang`、`build-essential`、`zlib1g-dev`。建议在计划支持的较旧发行版上编译并在目标发行版验证。当前预览包使用 glibc 2.31 的 sysroot 链接。测试运行依赖 PipeWire、WirePlumber、D-Bus 和 `pw-cli`，界面需要正常的桌面会话。
+
+```sh
+dotnet workload install wasm-tools
+python3 scripts/release.py linux-x64 web source
+```
+
+Linux 窗口由 AwAUI 的 Wayland 或 X11 后端直接创建，均不依赖 GTK 窗口。从 0.2.4 起，应用自行绘制标题栏和缩放区域。自动模式优先连接原生 Wayland，即使合成器没有提供服务端窗口装饰也会继续使用 Wayland。如果无法建立 Wayland 连接，且存在可用的 `DISPLAY`，则使用 X11。显式指定后端会跳过自动选择。设置页底部显示实际窗口后端与渲染器。先退出正在运行的实例，再按需执行其中一行。
+
+```sh
+AWAUI_LINUX_BACKEND=wayland ./AudioRelaySharp
+AWAUI_LINUX_BACKEND=x11 ./AudioRelaySharp
+AWAUI_LINUX_LOG=/tmp/ars-linux.log ./AudioRelaySharp
+AWAUI_RENDERER=gles ./AudioRelaySharp
+./AudioRelaySharp --software
+```
+
+默认走 Vulkan，日志中的 `[AudioRelaySharp] renderer:` 记录启动时实际使用的渲染器。选中 Vulkan 时会带上设备名，初始化失败时会注明原因并尝试 OpenGL ES。设为 `AWAUI_RENDERER=gles` 可跳过 Vulkan，`--software` 或 `AWAUI_RENDERER=software` 可跳过 GPU。清除环境变量后重启即可恢复自动选择。渲染选项只影响界面，Wayland 与 X11 共用 PipeWire 音频后端。
+
+在 niri 会话中，原生 Wayland 窗口的最小化按钮可将应用收起到后台。再次运行同一配置目录的程序会唤回原进程的窗口。其他桌面使用窗口管理器的最小化功能。开启「关闭到托盘」后，也可以再次运行程序找回隐藏的窗口。应用只在能够监听配置目录中的 `instance.lock` 时启用后台收起。
+
+可选的窗口回归测试会在独立的网络、D-Bus 和 Xvfb 会话中操作窗口。需要支持用户命名空间的 Linux、util-linux、iproute2、Python 3 和带 XCB 的 Pillow、`dbus-run-session`、`xvfb-run`、`xauth`、`xdotool` 和 `xprop`。按需安装 Xfwm4、labwc 或 niri，分别运行对应测试。Wayland 测试在虚拟显示器内启动合成器，应用直接连接其 Wayland 套接字。
+
+```sh
+python3 tests/Linux/titlebar.py artifacts/native-linux/AudioRelaySharp X11
+python3 tests/Linux/titlebar.py artifacts/native-linux/AudioRelaySharp Wayland
+python3 tests/Linux/titlebar.py artifacts/native-linux/AudioRelaySharp niri
+```
+
+制作面向旧发行版的发布包时，可以在 `dotnet publish` 命令中追加 `-p:SysRoot=/path/to/linux-x64-sysroot`，选择匹配的 glibc、编译器运行库和 zlib。链接后使用 `readelf --version-info` 核对可执行文件实际需要的符号版本。直接在本机发布会使用宿主机的库。
+
+### 浏览器音频
+
+常规发布直接使用仓库中的 `src/Browser/wwwroot/opus.wasm`，无须下载编解码器。网页与桌面端配套发布。若修改 `src/Browser/opus.c`，先激活 Emscripten 的构建环境，并准备 make、tar、sha256sum 和 [libopus 1.6.1 官方源包](https://opus-codec.org/downloads/)。脚本核对上游源包的 SHA-256，生成独立 WASM 模块和许可文本。省略参数时脚本会从 Xiph 下载源包。
+
+```sh
+bash scripts/build-web-opus.sh /path/to/opus-1.6.1.tar.gz
+node tests/Browser/audio.test.mjs
+dotnet publish src/Browser -c Release -o artifacts/wasm
+```
+
+### Windows x64
+
+建议在 Windows 上安装 Visual Studio 的「使用 C++ 的桌面开发」工作负载和 Windows SDK。运行以下命令会下载并核对原厂 VB-CABLE ZIP，详见[分发说明](VB-CABLE.md)。
+
+```powershell
+dotnet workload install wasm-tools
+python scripts/release.py win-x64
+```
+
+Windows 启动时优先尝试 Vulkan，无法初始化时尝试 Direct3D 11。若需排查显示问题，在新的 PowerShell 窗口中运行 `$env:AWAUI_RENDERER = "d3d11"` 后启动程序，可直接使用 Direct3D 11。也可运行 `.\AudioRelaySharp.exe --software` 以软件模式启动。关闭该 PowerShell 窗口后，变量不会影响其他会话。
+
+应用图标由同一份 `assets/relay.svg` 派生。Windows 的 `ApplicationIcon` 使用多尺寸 `relay.ico`，AwAUI 使用嵌入的 `relay-128.png` 创建窗口大小图标。两种资源都由 `scripts/check-release.py` 核对。macOS 采用 `relay.icns`，修改后须重新打包并签名。
+
+若希望纯应用包，追加 `--no-vbcable`。如已有完整原厂 ZIP，可指定 `--vbcable <路径>`。Windows 版的可选 WebRTC 库需要匹配的 Microsoft Visual C++ 运行库，加载失败将协商 WebSocket。
+
+### 在 Linux 上交叉发布 Windows 和 Mac
+
+桌面项目在跨系统发布 `win-x64`、`osx-arm64` 和 `osx-x64` 时默认导入 [StuDev.AotAnywhere 1.2.1](https://www.nuget.org/packages/StuDev.AotAnywhere/1.2.1) 的 SDK 属性，NuGet 一并还原对应宿主的 Zig 工具。Windows、Linux 和 Mac 各自构建本机应用仍使用原生工具链。
+
+NativeAOT 的编译目标由 RID 决定。.NET 编译器生成目标平台机器码，AotAnywhere 负责链接。Windows 交叉构建使用 Zig 和 MinGW-w64 的导入库。macOS 交叉构建使用 Apple 系统库的链接声明，程序运行时由 macOS 提供实际框架。Wine 只用于部分测试。微软[未正式支持 NativeAOT 跨操作系统编译](https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/cross-compile)，交付前应在目标平台实际运行。
+
+只生成原生程序时可以直接执行以下命令，不需要 WebAssembly 工作负载。
+
+```sh
+bash scripts/cross-win.sh
+dotnet publish src/Desktop -c Release -r osx-arm64 -o artifacts/osx-arm64
+dotnet publish src/Desktop -c Release -r osx-x64 -o artifacts/osx-x64
+```
+
+完整包还需要 `wasm-tools`。在 Linux 上准备 LLVM 的 `llvm-lipo`、Python 3.10+、curl、tar 和 sha256sum。Mac 脚本优先使用 PATH 中的 `rcodesign`。Linux x64 和 arm64 缺少该工具时，脚本从[项目发布页](https://github.com/indygreg/apple-platform-rs/releases/tag/apple-codesign%2F0.29.0)下载固定的 0.29.0 到临时目录，校验 SHA-256 后使用，退出时清理。
+
+```sh
+dotnet workload install wasm-tools
+dotnet publish src/Browser -c Release -o artifacts/wasm
+python3 scripts/release.py win-x64 --web-dir artifacts/wasm/wwwroot
+bash scripts/cross-mac.sh --web-dir artifacts/wasm/wwwroot
+python3 scripts/check-release.py
+```
+
+Windows 原来的手动链接方式仍可选用。运行 `ARS_WIN_LINKER=xwin ARS_WINDOWS_SDK=/path/to/xwin bash scripts/cross-win.sh`，自行提供 SDK、CRT 导入库和 LLVM lld-link。一般交叉构建不再需要配置这两个变量。
+
+### macOS 15 及以上
+
+在 Mac 上安装 Xcode 命令行工具，运行 `python3 scripts/release.py osx-universal`，使用系统的 `lipo` 和 `codesign`。可选 `--mac-arm64-dir` 和 `--mac-x64-dir` 指定预构建产物目录。打包时将两份程序合为 Universal 2，写入图标、权限文案和网页资源后再签名。默认仅生成 ad-hoc 签名的测试包。Developer ID 签名、公证和真机验收见 [Mac 说明](macos.md)。
+
+在 64 位 Linux 上有 C 编译器时，可用 `dotnet test tests/Relay.Tests -c Release -p:TestMacInterop=true` 额外执行原生回调测试。该选项编译测试目录下的 C 模拟设备，只在测试进程中使用，不随桌面包分发。
+
+### Android
+
+需要 .NET Android 工作负载、JDK、Android SDK 37、匹配的 build-tools 与 NDK。此次使用 .NET Android 37.2.29、build-tools 37.0.0 和 NDK 28.2.13676358。若使用非默认安装路径，可用构建属性 `AndroidSdkDirectory`、`AndroidNdkDirectory` 和 `JavaSdkDirectory`。
+
+```sh
+dotnet workload install android
+python3 scripts/release.py android
+```
+
+项目默认生成同时包含 arm64-v8a 和 x86_64 的 APK。Android NativeAOT 处于[实验性支持阶段](https://learn.microsoft.com/dotnet/android/messages/xa1040)。当前工作区的 APK 仅供测试，使用自动生成的 Android Debug 测试证书。对外分发前应由维护者用自己保存的密钥[签署 APK](https://learn.microsoft.com/dotnet/maui/android/deployment/publish-cli)。密钥与密码不可提交到仓库。不同证书签名的 APK 不能直接相互覆盖安装。
+
+### 复用已有原生产物
+
+```sh
+dotnet publish src/Desktop -r linux-x64 -c Release -o artifacts/native-linux
+dotnet publish src/Browser -c Release -o artifacts/wasm
+python3 scripts/release.py linux-x64 --linux-dir artifacts/native-linux --web-dir artifacts/wasm/wwwroot
+```
+
+同理可传入 `--win-dir` 与 `--apk-dir`。单独的 Web ZIP 供替换桌面程序同版本的 Web 目录，网页通过同源的 `/listen` 入口连接，不能双击 HTML 离线使用。Mac 包请在签名前放入 `Contents/Resources/Web`，修改后须重新签名。其他桌面发布目录若没有 Web，请在程序旁放入浏览器产物的 `wwwroot` 内容，目录名改为 `Web`。
+
+### 校验与诊断
+
+```sh
+python3 scripts/check-release.py
+(cd artifacts/release && sha256sum -c SHA256SUMS)
+./artifacts/native-linux/AudioRelaySharp --devices
+./artifacts/native-linux/AudioRelaySharp --check-local
+bash scripts/test-pipewire.sh "$PWD/artifacts/native-linux/AudioRelaySharp" 60 --opus=128 --buffer=10
+bash scripts/test-pipewire.sh "$PWD/artifacts/native-linux/AudioRelaySharp" 30 --opus=450 --buffer=0 --tcp
+ARS_QUANTUM=4096 bash scripts/test-pipewire.sh "$PWD/artifacts/native-linux/AudioRelaySharp" 12
+```
+
+脚本启动独立 D-Bus、PipeWire 和 WirePlumber 环境，使用虚拟声卡和本机回环。省略 `--opus` 测试 PCM，单写 `--opus` 使用默认的 128 kbps。用 `--buffer=0` 测试自动缓冲，或传入 5–200 的 5 的倍数。输出单列预热和播放阶段的重新缓冲、播放设备读取不足及 1 kHz 测试音的最长连续低电平时长。测试仅覆盖软件链路。
+
+Windows 使用 `Get-FileHash -Algorithm SHA256` 可核对单个文件。Android 使用 SDK 中的 `apksigner verify -v` 和 `zipalign -c -P 16 -v 4`。源码包按白名单生成，排除中间产物、密钥、用户配置和驱动。哈希用于核验文件内容，不能替代可信发布者的代码签名。
+
+仓库包含用于界面的 Noto CJK 子集。修改中文词条后可安装 fonttools 并执行 `scripts/font.sh /path/to/NotoSansCJK-Regular.ttc` 重新生成，常规构建无需字体工具。

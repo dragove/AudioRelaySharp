@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsTestProject>true</IsTestProject>
+    <IsAotCompatible>false</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Core/Relay.Core.csproj"/>
+    <Compile Include="../../src/Android/PlaybackClock.cs" Link="PlaybackClock.cs"/>
+    <Compile Include="../../src/UI/StudioTheme.cs" Link="StudioTheme.cs"/>
+    <Compile Include="../../src/Native/VulkanFirstRenderer.cs" Link="VulkanFirstRenderer.cs"/>
+    <Compile Include="../../src/Desktop/Mac/*.cs" Link="Mac/%(Filename)%(Extension)"/>
+    <PackageReference Include="AwAUI.Rhi.Vulkan" Version="$(AwVersion)"/>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0"/>
+    <PackageReference Include="MSTest.TestFramework" Version="4.4.0"/>
+    <PackageReference Include="MSTest.TestAdapter" Version="4.4.0"/>
+  </ItemGroup>
+  <ItemGroup Condition="'$(TestMacInterop)' == 'true'">
+    <Compile Include="../Mac/HalTests.cs" Link="Mac/HalTests.cs"/>
+  </ItemGroup>
+  <Target Name="CompileMacTestDouble" AfterTargets="Build" Condition="'$(TestMacInterop)' == 'true'">
+    <Exec Command="cc -std=c11 -fPIC -shared -O2 -Wall -Werror -pthread ../Mac/hal.c -o &quot;$(TargetDir)libarsprobe.so&quot;" />
+  </Target>
+</Project>

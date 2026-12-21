@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="src/Core/Relay.Core.csproj" />
+  <Project Path="src/UI/Relay.UI.csproj" />
+  <Project Path="src/Desktop/AudioRelaySharp.csproj" />
+  <Project Path="tests/Relay.Tests/Relay.Tests.csproj" />
+</Solution>
