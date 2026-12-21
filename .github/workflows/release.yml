@@ -109,6 +109,9 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends clang zlib1g-dev squashfs-tools desktop-file-utils
+      - name: Check idle UDP shutdown on macOS
+        if: runner.os == 'macOS'
+        run: dotnet test tests/Relay.Tests -c Release --filter 'FullyQualifiedName~IdleReceiverStopsWithoutWaitingForAnotherPeer'
       - name: Build portable packages and installers
         shell: bash
         env:
@@ -158,7 +161,17 @@ jobs:
       - name: Build the dual-ABI APK without release credentials
         run: |
           dotnet workload install android --skip-manifest-update
-          sdkmanager 'platforms;android-37' 'build-tools;37.0.0' 'ndk;28.2.13676358'
+          manager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$manager" ]]; then
+            manager=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | sort -V | tail -1)
+          fi
+          packages=()
+          if [[ ! -f "$ANDROID_HOME/platforms/android-37/android.jar" && ! -f "$ANDROID_HOME/platforms/android-37.0/android.jar" ]]; then
+            packages+=('platforms;android-37.0')
+          fi
+          if [[ ! -x "$ANDROID_HOME/build-tools/37.0.0/zipalign" ]]; then packages+=('build-tools;37.0.0'); fi
+          if [[ ! -d "$ANDROID_HOME/ndk/28.2.13676358" ]]; then packages+=('ndk;28.2.13676358'); fi
+          if (( ${#packages[@]} )); then "$manager" --sdk_root="$ANDROID_HOME" "${packages[@]}"; fi
           dotnet publish src/Android -c Release -o artifacts/apk \
             -p:AndroidSdkDirectory="$ANDROID_HOME" -p:AndroidNdkDirectory="$ANDROID_HOME/ndk/28.2.13676358" \
             -p:JavaSdkDirectory="$JAVA_HOME"
@@ -187,7 +200,11 @@ jobs:
         with:
           name: android-input
           path: input
-      - run: sdkmanager 'build-tools;37.0.0'
+      - name: Check signing tools
+        run: |
+          if [[ ! -x "$ANDROID_HOME/build-tools/37.0.0/apksigner" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$ANDROID_HOME" 'build-tools;37.0.0'
+          fi
       - name: Sign with the project key and verify the public certificate
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -210,7 +227,10 @@ jobs:
           "$tools/zipalign" -c -P 16 4 "signed/$apk"
           "$tools/apksigner" verify --verbose --print-certs "signed/$apk" | tee signer.txt
           [[ "$CERT_SHA256" =~ ^[0-9a-f]{64}$ ]]
-          grep -Fx "Signer #1 certificate SHA-256 digest: $CERT_SHA256" signer.txt
+          grep -Fx 'Number of signers: 1' signer.txt
+          # Build-tools 37 labels this "V3.0 Signer", older tools used "Signer #1".
+          actual=$(sed -n 's/^.*certificate SHA-256 digest: //p' signer.txt | LC_ALL=C sort -u)
+          [[ "$actual" == "$CERT_SHA256" ]]
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist-android

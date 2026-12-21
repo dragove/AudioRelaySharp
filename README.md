@@ -71,7 +71,7 @@ If FUSE is unavailable, run the AppImage with `--appimage-extract-and-run`. On W
 ### macOS and Android
 
 - **Mac** — This build is ad-hoc signed. It has no Apple Developer ID signature or notarization, so Gatekeeper may block it. Follow your system's security policy. See the [Mac guide](docs/macos.md) for local builds and permissions. Grant local network, system audio or microphone access as needed.
-- **Android** — Releases starting with v0.2.5 use a dedicated signing certificate. An older development-signed APK cannot be upgraded in place. Uninstalling it removes local settings and pairings. Future releases signed with the same key can update the app normally. Android 10 or later is required to capture eligible app playback.
+- **Android** — Releases starting with v0.2.5 use a dedicated signing certificate. An older development-signed APK cannot be upgraded in place. Uninstalling it removes local settings and pairings. Future releases signed with the same key can update the app normally. See the [release certificate fingerprint](docs/releasing.md#android-key-management). Android 10 or later is required to capture eligible app playback.
 
 ### Verify a download
 
@@ -105,7 +105,7 @@ On Linux, choose an independent virtual speaker and microphone for incoming conn
 
 ### Browser, Android playback and USB
 
-- **Browser** — Open **Web player** on the computer, enable access, choose the correct network address and scan the QR code. Compare the full SHA-256 certificate fingerprint before trusting the self-signed site. If you cannot verify it, use a native client. Pick listen, microphone or both. The desktop asks for approval each time.
+- **Browser** — Open **Web player** on the computer, enable access, choose the correct network address and scan the QR code. Compare the full SHA-256 certificate fingerprint before trusting the self-signed site. If you cannot verify it, use a native client. Pick listen, microphone or both. The desktop asks for approval each time. The standalone Web archive requires the matching server. Opening the HTML file directly will not connect.
 - **Android playback** — Choose app audio as the source and accept the Android system capture prompt. Protected media, calls and apps that disallow capture can be silent.
 - **USB** — Connect a data cable and enable Android USB tethering. Scan again or enter the computer's USB interface address. USB debugging is unnecessary. Tethering can change the default network or use mobile data.
 
@@ -172,7 +172,7 @@ python3 scripts/release.py android
 python3 scripts/check-release.py
 ```
 
-Use `linux-arm64` or `win-arm64` on an Arm build host. Omit `--installers` for portable packages. Desktop and Android releases use NativeAOT. The browser uses WebAssembly AOT. Local APKs use a development key unless you supply your own signing configuration. See the [build guide](docs/build.md), [architecture](docs/architecture.md), [verification notes](docs/verification.md) and [release workflow](https://github.com/mysteriousmy/AudioRelaySharp/blob/main/.github/workflows/release.yml).
+Use `linux-arm64` or `win-arm64` on an Arm build host. Omit `--installers` for portable packages. Desktop and Android releases use NativeAOT. The browser uses WebAssembly AOT. Local APKs use a development key unless you supply your own signing configuration. See the [build guide](docs/build.md), [architecture](docs/architecture.md), [verification notes](docs/verification.md), [release guide](docs/releasing.md) and [release workflow](https://github.com/mysteriousmy/AudioRelaySharp/blob/main/.github/workflows/release.yml).
 
 ## Acknowledgments
 

@@ -1,8 +1,8 @@
 # macOS 预览版
 
-支持 macOS 15 及以上的 Apple Silicon 和 Intel Mac。解压 `osx-universal.zip`，保留完整的 `AudioRelaySharp.app`。界面使用 AwAUI 的 AppKit 和 Metal 后端。程序和网页都在包内，无需安装 .NET。
+支持 macOS 15 及以上的 Apple Silicon 和 Intel Mac。打开 `osx-universal.dmg`，将 `AudioRelaySharp.app` 拖到 `Applications`，然后推出磁盘映像。也可以解压 `osx-universal.zip`，保留完整的 `AudioRelaySharp.app`。界面使用 AwAUI 的 AppKit 和 Metal 后端。程序和网页都在包内，无需安装 .NET。
 
-**这份 Linux 构建只做了 ad-hoc 签名，尚未用 Developer ID 签名或经过 Apple 公证。** 下载后的应用可能被 Gatekeeper 拦截。跨平台检查能核对程序和资源的完整性，无法证明发布者身份或替代真机测试。建议用受信任的本地源码在 Mac 上构建测试版，或使用后续已公证的发行包。请保留系统安全设置。
+**自动构建使用 ad-hoc 签名，尚未用 Developer ID 签名或经过 Apple 公证。** 下载后的应用可能被 Gatekeeper 拦截。工作流在 macOS 上挂载 DMG，验证签名和双架构，再运行本地音频回环。这些检查不能替代对发布者身份、真实麦克风和系统授权的验证。请保留系统安全设置，必要时从可信源码在 Mac 上自行构建。
 
 ## 先试哪条音频路径
 
@@ -34,7 +34,7 @@ Mac 的系统声音走私有 Core Audio Tap，混合其他进程的播放，排�
 
 ```sh
 dotnet workload install wasm-tools
-python3 scripts/release.py osx-universal
+python3 scripts/release.py osx-universal --installers
 python3 scripts/check-release.py
 ```
 

@@ -62,7 +62,7 @@ tar -xzf AudioRelaySharp-*-linux-x64.tar.gz
 
 - **Windows** 主程序和安装器未做 Authenticode 签名。收听系统声音无需额外驱动。可选的 WebRTC 库可能需要 [Microsoft Visual C++ 运行库](https://learn.microsoft.com/zh-cn/cpp/windows/latest-supported-vc-redist)，也可以通过 WSS 连接网页。
 - **Mac** 应用使用 ad-hoc 签名，没有 Developer ID 签名和 Apple 公证，Gatekeeper 可能阻止运行。请遵循系统安全策略。首次使用按需允许本地网络、系统音频录制或麦克风访问。详见 [Mac 指南](docs/macos.md)。
-- **Android** 从 v0.2.5 起使用项目专用签名。旧开发测试版无法直接覆盖升级，卸载会丢失本地设置和配对记录。之后使用相同密钥签名的发行版可正常升级。
+- **Android** 从 v0.2.5 起使用项目专用签名。旧开发测试版无法直接覆盖升级，卸载会丢失本地设置和配对记录。之后使用相同密钥签名的发行版可正常升级。参见[发行证书指纹](docs/releasing.md#android-key-management)。
 - **校验** 从同一版本下载 `SHA256SUMS`。Linux 执行 `sha256sum --ignore-missing -c SHA256SUMS`。macOS 使用 `shasum -a 256 文件名`，PowerShell 使用 `Get-FileHash 文件名 -Algorithm SHA256`，逐项比对对应文件的摘要。校验值用于检查文件完整性，代码签名另行验证。
 
 ## 使用教程
@@ -185,7 +185,7 @@ python3 scripts/release.py android
 python3 scripts/check-release.py
 ```
 
-ARM64 机器改用 `linux-arm64` 或 `win-arm64`。只生成便携包可省略 `--installers`。桌面和 Android 采用 NativeAOT，浏览器采用 WebAssembly AOT。未配置正式签名时本地 APK 使用开发证书。更多细节见[构建与打包](docs/build.md)、[架构与安全](docs/architecture.md)、[验证记录](docs/verification.md)和[发布工作流](https://github.com/mysteriousmy/AudioRelaySharp/blob/main/.github/workflows/release.yml)。
+ARM64 机器改用 `linux-arm64` 或 `win-arm64`。只生成便携包可省略 `--installers`。桌面和 Android 采用 NativeAOT，浏览器采用 WebAssembly AOT。未配置正式签名时本地 APK 使用开发证书。更多细节见[构建与打包](docs/build.md)、[架构与安全](docs/architecture.md)、[验证记录](docs/verification.md)、[发布指南](docs/releasing.md)和[发布工作流](https://github.com/mysteriousmy/AudioRelaySharp/blob/main/.github/workflows/release.yml)。
 
 ## 鸣谢
 

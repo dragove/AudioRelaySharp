@@ -16,11 +16,15 @@ The original AudioRelaySharp sources are available under the [MIT license](LICEN
 
 Cross-builds use [StuDev.AotAnywhere 1.2.1](https://www.nuget.org/packages/StuDev.AotAnywhere/1.2.1) (MIT) and the Zig toolchain. See the [Zig license](licenses/Zig.txt) and [MinGW-w64 notice](licenses/MinGW-w64.txt) for the cross-linked runtime components. On Linux the Mac preview is sealed with [rcodesign](https://github.com/indygreg/apple-platform-rs). The packaging tools are not included in the application.
 
+Windows Setup uses [Inno Setup](https://jrsoftware.org/isinfo.php). Each Linux AppImage embeds the unmodified [type-2 runtime, release 20251108](https://github.com/AppImage/type2-runtime/releases/tag/20251108). See the [runtime and dependency notices](licenses/AppImage-runtime.txt), [runtime source](https://github.com/AppImage/type2-runtime/tree/20251108) and [build instructions](https://github.com/AppImage/type2-runtime/blob/20251108/BUILD.md). The application files are stored separately in a SquashFS filesystem.
+
 The Mac application uses Apple system frameworks. [BlackHole](https://github.com/ExistentialAudio/BlackHole) is an optional audio device installed separately by the user.
 
 ## Optional WebRTC library
 
 Windows x64 packages copy the unmodified `datachannel.dll` from [MediaToolkit.WebRtc.Native.win-x64 0.24.6.1](https://www.nuget.org/packages/MediaToolkit.WebRtc.Native.win-x64/0.24.6.1). The source form of the MPL-covered components is available from [libdatachannel v0.24.6](https://github.com/paullouisageneau/libdatachannel/tree/v0.24.6), [its dependency tree](https://github.com/paullouisageneau/libdatachannel/tree/v0.24.6/deps), [libjuice](https://github.com/paullouisageneau/libjuice) and the [NuGet packager's source revision](https://github.com/Rukhlov/MediaToolkit.NetCore/tree/3ea7c24a093ee841d71b5fda05fe7e68e8ba8816). The [Mozilla Public License 2.0](licenses/MPL-2.0.txt) applies to that library. The Windows build also incorporates [OpenSSL](licenses/OpenSSL.txt), [libsrtp](licenses/libsrtp.txt) and [usrsctp](licenses/usrsctp.md). AudioRelaySharp calls the separate library using its public C interface.
+
+Windows ARM64 packages include the unmodified [libdatachannel v0.25.0 ARM64 DLL](https://github.com/paullouisageneau/libdatachannel/releases/tag/v0.25.0), its license and its bundled dependency notices under `licenses/libdatachannel-arm64/`. Its [source code](https://github.com/paullouisageneau/libdatachannel/tree/v0.25.0) and [corresponding dependencies](https://github.com/paullouisageneau/libdatachannel/tree/v0.25.0/deps) are available upstream. The application selects the matching C structure layout for the two ABI versions.
 
 Linux uses the system PipeWire library and can use system-provided libdatachannel. Neither library is copied into the Linux archive. Native desktop and browser clients can still connect via the TLS paths when WebRTC is unavailable.
 

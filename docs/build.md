@@ -17,16 +17,19 @@ dotnet run --project src/Desktop
 
 ## 生成可分发包
 
-打包脚本使用 Python 3.10+ 标准库。默认输出到 `artifacts/release/`，只在本地构建。脚本为桌面包同时构建浏览器客户端。每次建议在同一工作区按顺序发布不同 RID，避免共享的中间产物互相覆盖。
+打包脚本使用 Python 3.10+ 标准库。默认输出到 `artifacts/release/`，只在本地构建。脚本为桌面包同时构建浏览器客户端。每次建议在同一工作区按顺序发布不同 RID，避免共享的中间产物互相覆盖。发布版本、推送标签、签名和失败恢复见[自动发布指南](releasing.md)。
 
 ### Linux x64
 
-安装 Clang、链接器、zlib 开发包和 Python 3。Ubuntu / Debian 的常用构建包包括 `clang`、`build-essential`、`zlib1g-dev`。建议在计划支持的较旧发行版上编译并在目标发行版验证。当前预览包使用 glibc 2.31 的 sysroot 链接。测试运行依赖 PipeWire、WirePlumber、D-Bus 和 `pw-cli`，界面需要正常的桌面会话。
+安装 Clang、链接器、zlib 开发包和 Python 3。Ubuntu / Debian 的常用构建包包括 `clang`、`build-essential`、`zlib1g-dev`。安装器另需 `dpkg` 和 `squashfs-tools`。安装包测试还需要 `desktop-file-utils`。测试真实音频路由时使用 PipeWire、WirePlumber、D-Bus 和 `pw-cli`。界面需要正常的桌面会话。
 
 ```sh
 dotnet workload install wasm-tools
-python3 scripts/release.py linux-x64 web source
+python3 scripts/release.py linux-x64 web source --installers
+python3 scripts/check-release.py
 ```
+
+在 ARM64 主机上使用 `linux-arm64`。两个架构分别产生 tar.gz、DEB 和 AppImage，DEB 的架构字段为 `amd64` 或 `arm64`。AppImage 使用固定版本、按 SHA-256 校验的运行时，无需构建机提供 FUSE。单独测试某个架构时，可用 `--output artifacts/linux-test` 指定空目录，再运行 `bash scripts/test-linux-install.sh artifacts/linux-test`。
 
 Linux 窗口由 AwAUI 的 Wayland 或 X11 后端直接创建，均不依赖 GTK 窗口。从 0.2.4 起，应用自行绘制标题栏和缩放区域。自动模式优先连接原生 Wayland，即使合成器没有提供服务端窗口装饰也会继续使用 Wayland。如果无法建立 Wayland 连接，且存在可用的 `DISPLAY`，则使用 X11。显式指定后端会跳过自动选择。设置页底部显示实际窗口后端与渲染器。先退出正在运行的实例，再按需执行其中一行。
 
@@ -68,8 +71,10 @@ dotnet publish src/Browser -c Release -o artifacts/wasm
 
 ```powershell
 dotnet workload install wasm-tools
-python scripts/release.py win-x64
+python scripts/release.py win-x64 --installers
 ```
+
+在 ARM64 主机上使用 `win-arm64`。制作 Setup 需要 [Inno Setup 6.3+](https://jrsoftware.org/isinfo.php)，省略 `--installers` 可只生成 ZIP。安装器默认安装到当前用户目录，提供开始菜单入口和可选的桌面快捷方式。它不安装驱动。两个架构分别使用匹配的 WebRTC 库，使用 `AudioRelaySharp.exe --check-rtc` 可验证本机是否能创建 WebRTC 数据通道。
 
 Windows 启动时优先尝试 Vulkan，无法初始化时尝试 Direct3D 11。若需排查显示问题，在新的 PowerShell 窗口中运行 `$env:AWAUI_RENDERER = "d3d11"` 后启动程序，可直接使用 Direct3D 11。也可运行 `.\AudioRelaySharp.exe --software` 以软件模式启动。关闭该 PowerShell 窗口后，变量不会影响其他会话。
 
@@ -79,7 +84,7 @@ Windows 启动时优先尝试 Vulkan，无法初始化时尝试 Direct3D 11。�
 
 ### 在 Linux 上交叉发布 Windows 和 Mac
 
-桌面项目在跨系统发布 `win-x64`、`osx-arm64` 和 `osx-x64` 时默认导入 [StuDev.AotAnywhere 1.2.1](https://www.nuget.org/packages/StuDev.AotAnywhere/1.2.1) 的 SDK 属性，NuGet 一并还原对应宿主的 Zig 工具。Windows、Linux 和 Mac 各自构建本机应用仍使用原生工具链。
+桌面项目在跨系统发布 `win-x64`、`win-arm64`、`osx-arm64` 和 `osx-x64` 时默认导入 [StuDev.AotAnywhere 1.2.1](https://www.nuget.org/packages/StuDev.AotAnywhere/1.2.1) 的 SDK 属性，NuGet 一并还原对应宿主的 Zig 工具。Windows、Linux 和 Mac 各自构建本机应用仍使用原生工具链。
 
 NativeAOT 的编译目标由 RID 决定。.NET 编译器生成目标平台机器码，AotAnywhere 负责链接。Windows 交叉构建使用 Zig 和 MinGW-w64 的导入库。macOS 交叉构建使用 Apple 系统库的链接声明，程序运行时由 macOS 提供实际框架。Wine 只用于部分测试。微软[未正式支持 NativeAOT 跨操作系统编译](https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/cross-compile)，交付前应在目标平台实际运行。
 
@@ -118,7 +123,7 @@ dotnet workload install android
 python3 scripts/release.py android
 ```
 
-项目默认生成同时包含 arm64-v8a 和 x86_64 的 APK。Android NativeAOT 处于[实验性支持阶段](https://learn.microsoft.com/dotnet/android/messages/xa1040)。当前工作区的 APK 仅供测试，使用自动生成的 Android Debug 测试证书。对外分发前应由维护者用自己保存的密钥[签署 APK](https://learn.microsoft.com/dotnet/maui/android/deployment/publish-cli)。密钥与密码不可提交到仓库。不同证书签名的 APK 不能直接相互覆盖安装。
+项目默认生成同时包含 arm64-v8a 和 x86_64 的 APK。Android NativeAOT 处于[实验性支持阶段](https://learn.microsoft.com/dotnet/android/messages/xa1040)。未指定密钥时，本地构建使用 Android Debug 测试证书。从 v0.2.5 起，正式标签通过隔离的 GitHub Actions 环境[签署 APK](https://developer.android.com/tools/apksigner)并校验签名证书。密钥与密码不可提交到仓库。不同证书签名的 APK 不能直接相互覆盖安装。
 
 ### 复用已有原生产物
 
