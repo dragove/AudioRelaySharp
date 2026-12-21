@@ -134,6 +134,9 @@ def verify(path, complete=False):
                 require((exe.external_attr >> 16) & 0o111, "Missing macOS executable bit")
                 macos.verify({k.removeprefix(contents): v for k, v in data.items() if k.startswith(contents)},
                              VERSION, MAC_MINIMUM)
+                for name in ("LICENSE", "THIRD_PARTY.md", "licenses/AwAUI.txt", "licenses/Opus.txt"):
+                    require(data[contents + "Resources/Notices/" + name] == data[prefix + name],
+                            f"Missing or inconsistent macOS notice {name}")
                 web_root = contents + "Resources/Web/"
                 data.update({prefix + "Web/" + k.removeprefix(web_root): v for k, v in data.items()
                              if k.startswith(web_root)})

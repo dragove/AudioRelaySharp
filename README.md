@@ -14,7 +14,7 @@ Listen to computer audio on your phone, turn a phone into a meeting microphone, 
 
 This independent project uses its own protocol. Use AudioRelaySharp on the other device or open the included web player. The official AudioRelay apps use a different protocol.
 
-![Desktop studio showing nearby devices, quality and buffer settings](docs/images/desktop.png)
+![Desktop studio showing nearby devices, quality and buffer settings](docs/images/en/desktop.png)
 
 ## Features
 
@@ -24,11 +24,15 @@ This independent project uses its own protocol. Use AudioRelaySharp on the other
 - **Tune the stream.** Choose Opus or PCM, adjust the playback buffer while listening and inspect jitter, lost packets, queue depth and clock drift.
 - **Use the same controls across devices.** Switch languages, pick one of six accent colors, use light or dark mode and reduce motion. Windows and Linux share a custom title bar. Linux supports native Wayland and X11.
 
+<details>
+<summary>Android, live statistics and the web player (Simplified Chinese screenshots)</summary>
+
 <p>
   <img src="docs/images/android.png" width="30%" alt="Android with a two-way stream">
   <img src="docs/images/metrics.png" width="30%" alt="Live connection statistics">
   <img src="docs/images/browser.png" width="33%" alt="Web player with volume and quality controls">
 </p>
+</details>
 
 ## Installation
 
@@ -66,7 +70,7 @@ tar -xzf AudioRelaySharp-*-linux-x64.tar.gz
 ./AudioRelaySharp-*-linux-x64/AudioRelaySharp
 ```
 
-If FUSE is unavailable, run the AppImage with `--appimage-extract-and-run`. On Wayland the client connects directly to the compositor. To force a backend, quit the running instance and set `AWAUI_LINUX_BACKEND=x11` or `AWAUI_LINUX_BACKEND=wayland` before the launch command. On niri, minimize hides the window. Launch the app again to restore the same session.
+The release builds target Ubuntu 22.04 or newer and distributions with comparable system libraries. The Debian package requires glibc 2.35 or newer. If FUSE is unavailable, run the AppImage with `--appimage-extract-and-run`. On Wayland the client connects directly to the compositor. To force a backend, quit the running instance and set `AWAUI_LINUX_BACKEND=x11` or `AWAUI_LINUX_BACKEND=wayland` before the launch command. On niri, minimize hides the window. Launch the app again to restore the same session.
 
 ### macOS and Android
 
@@ -87,13 +91,22 @@ Download `SHA256SUMS` beside the assets from the same release. On Linux run `sha
 4. Compare the six digits on both screens. Confirm the requested directions on the computer. Start a song and check the level meter. If discovery fails, enter the computer's IPv4 address, optionally followed by its port.
 5. Open the chart on the device card for live statistics. **Pause** keeps the session open. **End** disconnects and releases the route.
 
+<details>
+<summary>See which audio direction to set on each device</summary>
+
+![Linux routing. The left panel controls a shared computer and the right panel controls a connecting device.](docs/images/en/routing.png)
+
+Use **When others connect** on the sharing device and **When I connect** on the connecting device. The two panels are independent. For listening only, send from the computer and receive on the phone. For microphone only, reverse the directions.
+
+</details>
+
 ### Use your phone as a microphone
 
-On the computer, enable receiving under **When others connect**. On the phone, select **Default microphone** as the source. Turn receiving off for microphone-only use, or wear headphones when streaming both ways. Pick the matching device in your meeting or recording app.
+On the computer, choose a **Receive on** device under **When others connect**, then select **Share audio** in Studio. Connect from the phone and set **Send from** to **Default microphone**. Turn receiving off for microphone-only use, or wear headphones when streaming both ways. Pick the matching device in your meeting or recording app.
 
 | Computer | Receive phone audio on | Select as the meeting microphone |
 | --- | --- | --- |
-| Linux | A separate virtual microphone | The AudioRelaySharp input named for your phone |
+| Linux | **Virtual mic per device** | The AudioRelaySharp input named for your phone |
 | Windows | The playback side of a virtual cable, e.g. **CABLE Input** | **CABLE Output** |
 | macOS | An installed virtual device such as [BlackHole 2ch](https://github.com/ExistentialAudio/BlackHole) | The same virtual device |
 
@@ -120,12 +133,14 @@ On Linux, choose an independent virtual speaker and microphone for incoming conn
 | Buffer | Auto, Movies & games 10 ms, Normal 25 ms, Music 100 ms, or Custom 5–200 ms in 5 ms steps |
 | Transport | Native Auto prefers UDP with TCP fallback. A TCP preference takes priority, otherwise forced UDP requires UDP. The web player uses WebRTC or WSS. |
 
+In **Studio → Stream preferences**, open **Audio quality** for codecs. Choose **Buffer → Custom** for the slider, then select **Apply buffer**.
+
 Opus uses variable bitrate. The lowest three tiers encode mono. At 10 kbps the minimum buffer is 40 ms. A hardware callback can also raise the effective minimum. Reconnect after changing codec or devices. Adjust the buffer while listening. Per-device settings override global defaults.
 
 <p>
-  <img src="docs/images/quality.png" width="32%" alt="Codec choices">
-  <img src="docs/images/buffers.png" width="32%" alt="Buffer presets">
-  <img src="docs/images/custom.png" width="32%" alt="Custom buffer slider">
+  <img src="docs/images/en/quality.png" width="32%" alt="Codec choices">
+  <img src="docs/images/en/buffers.png" width="32%" alt="Buffer presets">
+  <img src="docs/images/en/custom.png" width="32%" alt="Custom buffer slider">
 </p>
 
 ## Troubleshooting
@@ -136,7 +151,7 @@ Opus uses variable bitrate. The lowest three tiers encode mono. At 10 kbps the m
 - **Graphics issues** — Inspect the renderer in Settings. Windows, Linux and Android prefer Vulkan. Windows can fall back to Direct3D 11, Linux and Android to OpenGL ES. macOS uses Metal. Try `--software` on the desktop or enable **Reduce motion**.
 - **Appearance** — Pick Mint, Ocean, Iris, Rose, Amber or Lime in Settings. Use the sun or moon button to toggle light and dark mode. The web player stores preferences per site.
 
-![Theme and accessibility settings](docs/images/themes.png)
+![Theme and accessibility settings](docs/images/en/themes.png)
 
 ## Build from source
 

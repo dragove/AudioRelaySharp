@@ -1,41 +1,41 @@
-# 0.2.4 Linux 窗口验证记录
+# AudioRelaySharp 0.2.5 verification · 验证记录
 
-2026-12-21 在 Linux x64 上使用 .NET SDK 11.0.100 和 AwAUI 0.3.0-preview.1。Linux 包包含 NativeAOT 桌面程序及重新构建的 WebAssembly AOT 浏览器客户端。上一版的 Windows、macOS 与浏览器验证见 [0.2.3 记录](verification-0.2.3.md)。
+The [GitHub Actions rehearsal](https://github.com/mysteriousmy/AudioRelaySharp/actions/runs/50798344804) on 2026-12-21 used [commit dd38188](https://github.com/mysteriousmy/AudioRelaySharp/commit/dd381884b6ace9776b04976439a75d7e16a88248). All 76 .NET tests and 16 browser tests passed with no skips. The rehearsal produced 15 packages. Tag builds repeat these checks and add Android release signing and publication. See the [release guide](releasing.md) for the certificate digest and steps to repeat the checks.
 
-## 窗口操作
-
-测试使用隔离的显示、D-Bus、用户配置与回环网络。窗口脚本及运行环境见[构建说明](build.md#linux-x64)。本次没有在真实 GNOME 或 KDE 会话中测试。
-
-| 环境 | 检查结果 |
+| Target | What ran in the rehearsal |
 | --- | --- |
-| Xvfb + Xfwm4 4.20 | X11 窗口只有应用顶栏，四侧系统边框宽度均为 0。窗口图标属性含 128 × 128 图像。实测标题拖动、按钮和双击最大化及还原、四边和四角缩放、最小化、恢复和窄窗关闭。 |
-| labwc 0.20.3 + wlroots 0.20.2 | 原生 Wayland 请求和收到的装饰模式均为客户端绘制。合成器收到应用 ID 和图标。拖动、双击、最小化、恢复、关闭、八方向缩放均通过。 |
-| niri 26.04 | 默认不提供服务端装饰时，即使存在 `DISPLAY` 仍直接使用 Wayland。另测 `prefer-no-csd`。浮动窗口可移动和缩放，平铺及浮动模式均可最大化、还原和关闭。 |
-| 150% 缩放 | X11 使用 144 DPI，Wayland 使用分数缩放。初始窗口为 1650 × 1116 像素，最小值为 585 × 780 像素。标题、窗口按钮和边角的点击位置正确。 |
-| 后端与渲染器 | 验证自动选择、强制 X11、强制 Wayland、无 `DISPLAY` 的原生 Wayland 和 Wayland 连接失败后回退 X11。软件绘制和 OpenGL ES 通过交互测试。RX 9070 XT 的 Vulkan 路径分别在原生 Wayland 和 XWayland 上通过。 |
+| Linux x64 and ARM64 | Extracted the Debian package, checked the desktop entry and compared the installed files against the portable build. Ran the local audio check in all three layouts, including the AppImage in extract-and-run mode. |
+| Windows x64 and ARM64 | Installed per user to a path containing spaces. Compared the files to the portable ZIP. Ran the audio loopback and WebRTC configuration checks, then uninstalled. |
+| macOS 15 | Ran the idle UDP shutdown test. Built a universal app, mounted the DMG, checked both CPU slices, the signature and Applications link, then ran an Opus loopback inside the image. |
+| Android | Checked two NativeAOT ABIs and 16 KiB ZIP alignment. A rehearsal APK uses a development certificate. |
+| Web and source | Checked the WebAssembly modules and compared all desktop web assets to the web archive. Compared source files against the checkout. |
 
-应用共用 Windows 顶栏的布局、图标和交互动效。最小逻辑尺寸 390 × 520 下，已连接时的暂停、主题和三个窗口按钮都能完整显示。弹窗期间，内容导航和主题切换禁用，窗口仍可移动和缩放。右侧滚动条向内让出 5 个逻辑像素，卡片位置保持不变。
+These tests use synthetic audio. They do not measure physical microphone or speaker latency, authorize OS capture prompts, test SmartScreen or Gatekeeper, or install a third-party audio driver. The Mac job launches the runner's native architecture. Both slices are inspected, but only one executes. Android package checks do not launch the app on a phone.
 
-最大化后，关闭按钮的可点击范围一直延伸到屏幕右上角。X11 和原生 Wayland 实测点击最右上方的单个像素即可关闭窗口。窗口还原后，同一区域恢复为右上角缩放手柄。
+## Local PipeWire loopback · 本机音频回环
 
-### 两个实际遇到的兼容性问题
+A separate run used the Linux x64 portable package downloaded from the rehearsal. The sender and receiver used a private PipeWire session, a virtual source and sink, and loopback networking. This test uses a generated 1 kHz signal without accessing a physical microphone.
 
-- Xfwm4 在收到两条分别改变横纵方向的最大化请求时会撤销前一次变化。X11 端按 [EWMH 的窗口状态消息格式](https://specifications.freedesktop.org/wm/latest/ar01s05.html)将两个方向放入同一条消息。相同操作重复测试后，窗口会恢复到原位置和大小。快速双击首次按下时无需立即交出鼠标，拖动开始后再由窗口管理器接管。
-- 测试的 niri 会话忽略标准最小化请求。原生 Wayland 且 `XDG_CURRENT_DESKTOP` 包含 `niri` 时，应用在可监听实例锁的前提下将窗口收起到后台。在平铺和浮动模式下分别连续三次重新启动，均唤回同一进程。合成器会重新安排浮动窗口的位置。其他桌面继续调用系统最小化。Xvfb 内的软件合成器无法接收显卡生成的 DMA-BUF，因此 Vulkan 测试使用具备 GPU 支持的独立无头合成器。
+```sh
+# In the repository, with the portable archive extracted to the current directory
+bash scripts/test-pipewire.sh ./AudioRelaySharp-0.2.5-linux-x64/AudioRelaySharp 30 --opus=128 --buffer=10
+```
 
-## 播放过程中的窗口操作
+| 观测项 | 本次结果 |
+| --- | --- |
+| 音频设置 | 48 kHz，Opus 128 kbps，5 ms 帧，10 ms 缓冲，UDP |
+| 测试长度与检测频率 | 30 秒，1000.00 Hz |
+| 含预热的发送与接收 | 6,229 包发出，6,229 包收到 |
+| 缺包、迟到、重新缓冲 | 均为 0 |
+| 采集跳过、播放跳过、有效信号期间短读 | 均为 0 |
+| 播放队列峰值 | 10 ms |
 
-在私有 PipeWire 和 WirePlumber 环境中运行发布程序。发送端开启独立虚拟扬声器，测试接收端使用虚拟麦克风。通过界面确认配对后，向虚拟设备注入 1 kHz 测试音。使用 Opus 128 kbps、48 kHz、5 ms 帧、10 ms 播放缓冲和 UDP。传输中收起窗口，等待约四秒，再次运行程序、最大化、还原并缩小至 390 × 520。
+本机测试将两端放在同一个隔离网络中，只启用回环接口。结果反映该次软件音频链路的表现。真实局域网、蓝牙、系统驱动和硬件延迟仍需在目标设备上单独测量。
 
-| Vulkan 窗口环境 | 时长 | 接收包数 | 缺包 / 迟到 / 跳过 | 播放时重新缓冲 / 读取不足 | 检测频率 |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| niri 原生 Wayland | 16 秒 | 3430 | 0 / 0 / 0 | 0 / 0 | 999.87 Hz |
-| XWayland + Xfwm4 | 16 秒 | 3430 | 0 / 0 / 0 | 0 / 0 | 999.87 Hz |
+[试构建记录](https://github.com/mysteriousmy/AudioRelaySharp/actions/runs/50798344804)包含 Windows 双架构安装与卸载、Linux 三种包的运行、Mac 磁盘映像挂载和签名检查、Android 双架构检查，以及网页和源码内容比对。正式签名和公开发布仅在版本标签上执行。[发布指南](releasing.md#中文操作速查)列出了复核步骤。Windows 程序未签名，Mac 使用 ad-hoc 签名，未经过 Apple 公证。本轮没有在实体手机上验证录音授权和音频采集。
 
-两轮测试均保持原有连接。包数包含音频预热阶段。测试只覆盖本机回环和软件音频设备，不能据此推算真实无线网络或物理设备的延迟。
+## Earlier tests · 历史记录
 
-## 构建与包检查
-
-- Release 构建成功，75 项 .NET 测试及 16 项浏览器测试全部通过。使用 AotAnywhere 1.2.1 验证了 Windows x64、macOS arm64 和 macOS x64 的 NativeAOT 交叉链接。本次不更新这三个架构的分发包。
-- Linux x64 使用 Debian 11 的 glibc 2.31 sysroot。对照旧版 ELF，所引用的最高 GLIBC 符号版本从 2.43 降至 2.29。仍需满足图形、音频等运行依赖，未在 Debian 11 实机测试。
-- 本地截图、窗口操作记录与音频统计存放在 `artifacts/verification/0.2.4/`。
+- [0.2.4 — Linux 窗口操作、Wayland、X11 与音频](verification-0.2.4.md)
+- [0.2.3 — Windows、macOS 与浏览器](verification-0.2.3.md)
+- [0.2.2](verification-0.2.2.md) · [0.2.1](verification-0.2.1.md) · [0.2.0](verification-0.2.0.md) · [0.1.0](verification-0.1.0.md)

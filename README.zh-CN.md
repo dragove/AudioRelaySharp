@@ -56,7 +56,7 @@ tar -xzf AudioRelaySharp-*-linux-x64.tar.gz
 ./AudioRelaySharp-*-linux-x64/AudioRelaySharp
 ```
 
-如果系统没有 FUSE，可以在运行 AppImage 时加上 `--appimage-extract-and-run`。
+Linux 发布包以 Ubuntu 22.04 及以上版本或具备同等系统库的发行版为目标，DEB 要求 glibc 2.35 或更高版本。如果系统没有 FUSE，可以在运行 AppImage 时加上 `--appimage-extract-and-run`。
 
 ### 安装前注意
 
@@ -79,6 +79,8 @@ Windows 把最小化、最大化或还原、关闭放在应用顶栏右侧。拖
 默认监听保留电脑本身的播放。想只让手机出声，可把音乐应用的输出改到下面介绍的虚拟扬声器。不同系统中直接静音实体扬声器也可能使监听信号静音。
 
 ### 手机当电脑麦克风
+
+在电脑「音频路由 → 其他设备连接我」中按下面的平台说明选择接收设备，回到「传输台」开启共享。手机主动连接电脑，将「发送给对方」设为「默认麦克风」。
 
 - **Linux** 在电脑「其他设备连接我」的接收端选择「独立虚拟麦克风」。手机连接时发送端选择默认麦克风。连接后在会议软件中选带有手机名称的 AudioRelaySharp 录音设备，断开后自动移除。
 - **Windows** 在电脑接收端选择虚拟线的播放端，如 **CABLE Input**。在会议软件中选配对的录音端，如 **CABLE Output**。可用现有虚拟线或按[VB-CABLE 指南](docs/VB-CABLE.md)安装。

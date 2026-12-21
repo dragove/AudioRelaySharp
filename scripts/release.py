@@ -141,6 +141,9 @@ def package(target, options, temp, web):
     shutil.copyfile(ROOT / "assets/relay-128.png", staging / "assets/relay-128.png")
     shutil.copytree(ROOT / "docs", staging / "docs")
     if mac:
+        # Dragging the app out of the DMG should also install all license notices.
+        # Put them inside the signed bundle, before computing its resource seal.
+        notices(staging / macos.BUNDLE / "Contents/Resources/Notices")
         arm = options.mac_arm64_dir or publish("Desktop", temp / "native-osx-arm64", "osx-arm64")
         x64 = options.mac_x64_dir or publish("Desktop", temp / "native-osx-x64", "osx-x64")
         macos.bundle(staging, arm, x64, ROOT / "assets/relay.icns", VERSION, MAC_MINIMUM, options.mac_identity)
