@@ -21,6 +21,11 @@ static IAudioBackend CreateBackend()
 #endif
 }
 
+if (args.FirstOrDefault() == "--check-rtc")
+{
+    try { return BrowserRtc.CheckLibrary(); }
+    catch (Exception ex) { Console.Error.WriteLine(ex.Message); return 1; }
+}
 if (args.FirstOrDefault() == "--check-local")
 {
     try

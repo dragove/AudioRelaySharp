@@ -10,13 +10,13 @@ import subprocess
 import sys
 import tarfile
 import tempfile
-import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
 sys.dont_write_bytecode = True
 import macos
+import installers
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = ET.parse(ROOT / "Directory.Build.props").findtext(".//Version")
@@ -25,12 +25,14 @@ NAME = f"AudioRelaySharp-{VERSION}"
 CABLE = "VBCABLE_Driver_Pack46.zip"
 CABLE_URL = "https://download.vb-audio.com/Download_CABLE/" + CABLE
 CABLE_HASH = "bc44e8974191a5a2427d6c979e2dab08dbb09925f3f435dfa2f0ba3e45b6eb90"
-TARGETS = ("linux-x64", "win-x64", "osx-universal", "web", "android", "source")
-SOURCE_FILES = ("LICENSE", ".gitignore", "README.md", "THIRD_PARTY.md",
+TARGETS = ("linux-x64", "linux-arm64", "win-x64", "win-arm64", "osx-universal", "web", "android", "source")
+SUFFIXES = (".zip", ".apk", ".tar.gz", ".deb", ".AppImage", ".exe", ".dmg")
+SOURCE_FILES = ("LICENSE", ".gitignore", ".gitattributes", "README.md", "README.zh-CN.md", "THIRD_PARTY.md",
                 "AudioRelaySharp.slnx", "Directory.Build.props", "global.json")
-SOURCE_DIRS = ("assets", "docs", "licenses", "scripts", "src", "tests")
+SOURCE_DIRS = (".github", "assets", "docs", "licenses", "scripts", "src", "tests")
 SOURCE_SUFFIXES = {".cs", ".csproj", ".ico", ".icns", ".svg", ".png", ".otf", ".md", ".txt",
-                   ".sh", ".py", ".xml", ".css", ".html", ".js", ".mjs", ".desktop", ".wasm", ".c"}
+                   ".sh", ".py", ".xml", ".css", ".html", ".js", ".mjs", ".desktop", ".wasm", ".c",
+                   ".iss", ".ps1", ".yml", ".yaml"}
 SKIP_DIRS = {"bin", "obj", "TestResults", "__pycache__", ".git", ".vs", ".idea", "node_modules"}
 
 
@@ -40,6 +42,14 @@ def digest(path: Path) -> str:
         for block in iter(lambda: f.read(1024 * 1024), b""):
             h.update(block)
     return h.hexdigest()
+
+
+def checksums(directory: Path):
+    lines = [f"{digest(path)}  {path.name}\n" for path in sorted(directory.glob(NAME + "-*"))
+             if path.is_file() and path.name.endswith(SUFFIXES)]
+    manifest = directory / "SHA256SUMS.tmp"
+    manifest.write_text("".join(lines), encoding="ascii", newline="\n")
+    manifest.replace(directory / "SHA256SUMS")
 
 
 def source_files():
@@ -98,8 +108,7 @@ def vb_cable(original: Path | None, folder: Path):
         shutil.copyfile(original, path)
     else:
         print("Fetching original VB-CABLE from VB-Audio")
-        with urllib.request.urlopen(CABLE_URL, timeout=45) as response, path.open("wb") as stream:
-            shutil.copyfileobj(response, stream)
+        path.write_bytes(installers.download(CABLE_URL, CABLE_HASH))
     if digest(path) != CABLE_HASH:
         raise SystemExit("VB-CABLE package hash mismatch. Verify the vendor update or use --no-vbcable.")
     shutil.copy2(ROOT / "docs" / "VB-CABLE.md", folder)
@@ -116,36 +125,40 @@ def package(target, options, temp, web):
                 apk.getinfo(f"lib/{abi}/libRelay.Android.so")
             if any(name.endswith(".dll") for name in apk.namelist()):
                 raise SystemExit("Unexpected managed DLL in Android package")
-        return Path(shutil.copy2(signed, temp / (package_name + ".apk")))
+        return [Path(shutil.copy2(signed, temp / (package_name + ".apk")))]
     if target == "source":
         result = temp / (package_name + ".zip")
         with zipfile.ZipFile(result, "w", zipfile.ZIP_DEFLATED) as archive:
             for path in source_files():
                 archive.write(path, str(Path(package_name) / path.relative_to(ROOT)))
-        return result
+        return [result]
     notices(staging)
     mac = target == "osx-universal"
     copy_web(web, (staging / macos.BUNDLE / "Contents/Resources" if mac else staging) / "Web")
     shutil.copy2(ROOT / "README.md", staging)
+    shutil.copy2(ROOT / "README.zh-CN.md", staging)
+    (staging / "assets").mkdir()
+    shutil.copyfile(ROOT / "assets/relay-128.png", staging / "assets/relay-128.png")
     shutil.copytree(ROOT / "docs", staging / "docs")
     if mac:
         arm = options.mac_arm64_dir or publish("Desktop", temp / "native-osx-arm64", "osx-arm64")
         x64 = options.mac_x64_dir or publish("Desktop", temp / "native-osx-x64", "osx-x64")
         macos.bundle(staging, arm, x64, ROOT / "assets/relay.icns", VERSION, MAC_MINIMUM, options.mac_identity)
     elif target != "web":
-        win = target == "win-x64"
-        out = options.win_dir if win else options.linux_dir
+        platform, arch = target.split("-")
+        win = platform == "win"
+        out = getattr(options, platform + ("_arm64_dir" if arch == "arm64" else "_dir"))
         out = out or publish("Desktop", temp / ("native-" + target), target)
         exe = "AudioRelaySharp.exe" if win else "AudioRelaySharp"
         shutil.copy2(out / exe, staging)
         if win:
-            shutil.copy2(out / "datachannel.dll", staging)
+            installers.windows_rtc(arch, out, staging)
             if not options.no_vbcable:
                 vb_cable(options.vbcable, staging)
         else:
             (staging / exe).chmod(0o755)
             shutil.copy2(ROOT / "assets/relay.svg", staging)
-    if target == "linux-x64":
+    if target.startswith("linux-"):
         result = temp / (package_name + ".tar.gz")
         def neutral_owner(info):
             info.uid = info.gid = 0
@@ -156,7 +169,15 @@ def package(target, options, temp, web):
     else:
         result = temp / (package_name + ".zip")
         zip_folder(staging, result)
-    return result
+    outputs = [result]
+    if options.installers:
+        if mac:
+            outputs.append(installers.mac(staging))
+        elif target.startswith("win-"):
+            outputs.append(installers.windows(staging, VERSION, arch))
+        elif target.startswith("linux-"):
+            outputs.extend(installers.linux(staging, VERSION, arch))
+    return outputs
 
 
 def main():
@@ -165,10 +186,15 @@ def main():
     parser.add_argument("--output", type=Path, default=ROOT / "artifacts/release")
     parser.add_argument("--linux-dir", type=Path, help="Prebuilt linux-x64 publish output")
     parser.add_argument("--win-dir", type=Path, help="Prebuilt win-x64 publish output")
+    parser.add_argument("--win-arm64-dir", type=Path, help="Prebuilt win-arm64 publish output")
+    parser.add_argument("--linux-arm64-dir", type=Path, help="Prebuilt linux-arm64 publish output")
+    parser.add_argument("--installers", action="store_true", help="Build platform installers on the target OS")
     parser.add_argument("--mac-arm64-dir", type=Path, help="Prebuilt osx-arm64 publish output")
     parser.add_argument("--mac-x64-dir", type=Path, help="Prebuilt osx-x64 publish output")
     parser.add_argument("--mac-identity", help="Optional Developer ID Application identity on macOS. Default is ad-hoc.")
-    parser.add_argument("--web-dir", type=Path, help="Prebuilt Browser wwwroot")
+    client = parser.add_mutually_exclusive_group()
+    client.add_argument("--web-dir", type=Path, help="Prebuilt Browser wwwroot")
+    client.add_argument("--web-zip", type=Path, help="Reuse a matching browser release ZIP across jobs")
     parser.add_argument("--apk-dir", type=Path, help="Directory with one dual-ABI *-Signed.apk")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--vbcable", type=Path, help="Original VB-CABLE ZIP (otherwise fetched for Windows)")
@@ -179,18 +205,25 @@ def main():
     with tempfile.TemporaryDirectory(prefix=".staging-", dir=out) as tmp:
         temp = Path(tmp)
         web = opts.web_dir
-        if not web and set(opts.targets) & {"linux-x64", "win-x64", "osx-universal", "web"}:
+        if opts.web_zip:
+            web = temp / "browser"
+            prefix = NAME + "-web/Web/"
+            with zipfile.ZipFile(opts.web_zip) as archive:
+                for item in archive.namelist():
+                    if not item.startswith(prefix) or item.endswith("/"):
+                        continue
+                    dest = (web / item.removeprefix(prefix)).resolve()
+                    if not dest.is_relative_to(web):
+                        raise SystemExit(f"Unsafe web asset path {item}")
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    dest.write_bytes(archive.read(item))
+        if not web and set(opts.targets) - {"android", "source"}:
             web = publish("Browser", temp / "browser") / "wwwroot"
-        packages = [package(t, opts, temp, web) for t in dict.fromkeys(opts.targets)]
+        packages = [p for t in dict.fromkeys(opts.targets) for p in package(t, opts, temp, web)]
         for path in packages:
             path.replace(out / path.name)
             print(out / path.name)
-        checksums = temp / "SHA256SUMS"
-        with checksums.open("w", encoding="ascii", newline="\n") as output:
-            for path in sorted(out.glob(NAME + "-*")):
-                if path.is_file() and path.name.endswith((".zip", ".apk", ".tar.gz")):
-                    print(f"{digest(path)}  {path.name}", file=output)
-        checksums.replace(out / checksums.name)
+        checksums(out)
 
 
 if __name__ == "__main__":

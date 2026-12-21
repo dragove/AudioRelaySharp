@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=AudioRelaySharp
+GenericName=LAN Audio Streaming
+GenericName[zh_CN]=局域网音频传输
+Comment=Share computer audio or use a phone as a microphone
+Comment[zh_CN]=共享电脑声音，或将手机用作麦克风
+Exec=audiorelaysharp
+Icon=AudioRelaySharp
+StartupWMClass=AudioRelaySharp
+Terminal=false
+Categories=AudioVideo;Audio;
+Keywords=audio;stream;microphone;PipeWire;
+Keywords[zh_CN]=音频;共享;麦克风;扬声器;

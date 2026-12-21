@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
 """Check a local package set against its hashes, expected assets and ABI."""
+import argparse
 import hashlib
 import struct
+import subprocess
 import sys
 import tarfile
+import tempfile
 import zipfile
 from pathlib import Path, PurePosixPath
 
 sys.dont_write_bytecode = True
-from release import CABLE, CABLE_HASH, MAC_MINIMUM, NAME, ROOT, VERSION, digest, macos, source_files
+from release import (CABLE, CABLE_HASH, MAC_MINIMUM, NAME, ROOT, VERSION, checksums, digest,
+                     installers, macos, source_files)
 
 
 def require(valid, message):
@@ -42,7 +46,72 @@ def check_windows_icons(exe):
     require({16, 32, 256} <= sizes, "Incomplete application icon")
 
 
-def verify(path):
+def check_pe(data, machine):
+    require(data[:2] == b"MZ", "Missing Windows executable")
+    offset = struct.unpack_from("<I", data, 0x3c)[0]
+    require(data[offset:offset + 4] == b"PE\0\0", "Invalid PE signature")
+    if machine:
+        require(struct.unpack_from("<H", data, offset + 4)[0] == machine, "Wrong Windows CPU architecture")
+
+
+def check_elf(data, arch):
+    require(data.startswith(b"\x7fELF\x02\x01"), "Expected little-endian ELF64")
+    require(struct.unpack_from("<H", data, 18)[0] == {"arm64": 183, "x64": 62}[arch],
+            "Wrong ELF CPU architecture")
+
+
+def check_linux_installer(path, arch):
+    """Extract only with host tools, including for foreign architectures."""
+    with tempfile.TemporaryDirectory() as tmp:
+        base = Path(tmp) / "root"
+        if path.suffix == ".deb":
+            for field, expected in [("Architecture", installers.DEB_ARCH[arch]), ("Package", "audiorelaysharp"),
+                                    ("Version", VERSION)]:
+                actual = subprocess.check_output(["dpkg-deb", "-f", path, field], text=True).strip()
+                require(actual == expected, f"Incorrect deb {field}: {actual}")
+            subprocess.run(["dpkg-deb", "-x", path, base], check=True)
+            entry = base / "usr/bin/audiorelaysharp"
+        else:
+            _, size, checksum = installers.RUNTIMES[arch]
+            with path.open("rb") as source:
+                runtime = source.read(size)
+                check_elf(runtime, arch)
+                require(hashlib.sha256(runtime).hexdigest() == checksum and source.read(4) == b"hsqs",
+                        "Invalid AppImage runtime or SquashFS offset")
+            subprocess.run(["unsquashfs", "-no-progress", "-offset", str(size), "-dest", base, path],
+                           check=True, stdout=subprocess.DEVNULL)
+            entry = base / "AppRun"
+            require((base / ".DirIcon").is_file(), "Missing AppImage icon")
+        folder = base / "usr/lib/audiorelaysharp"
+        require(entry.resolve() == folder / "AudioRelaySharp" and entry.stat().st_mode & 0o111,
+                "Invalid Linux launcher")
+        desktop = base / "usr/share/applications/AudioRelaySharp.desktop"
+        require(desktop.read_bytes() == (ROOT / "scripts/AudioRelaySharp.desktop").read_bytes(), "Invalid launcher")
+        if path.suffix == ".AppImage":
+            require((base / desktop.name).read_bytes() == desktop.read_bytes(), "Inconsistent AppImage launcher")
+        actual = {p.relative_to(folder).as_posix(): digest(p) for p in folder.rglob("*") if p.is_file()}
+        with tarfile.open(path.with_suffix(".tar.gz"), "r:gz") as tar:
+            expected = {i.name.split("/", 1)[1]: hashlib.sha256(tar.extractfile(i).read()).hexdigest()
+                        for i in tar.getmembers() if i.isfile()}
+        require(actual == expected, "Linux installer contents differ from the portable archive")
+
+
+def verify(path, complete=False):
+    arch = "arm64" if "-arm64" in path.name else "x64"
+    if path.suffix in {".deb", ".AppImage"}:
+        check_linux_installer(path, arch)
+        return
+    if path.suffix == ".exe":
+        # Inno's bootstrapper can be x86 on both platforms. Each native Windows
+        # job installs and compares its payload with the matching ZIP.
+        check_pe(path.read_bytes(), None)
+        require(path.stat().st_size > 1000000, "Truncated Windows installer")
+        return
+    if path.suffix == ".dmg":
+        with path.open("rb") as image:
+            image.seek(-512, 2)
+            require(image.read(4) == b"koly", "Invalid macOS UDIF image trailer")
+        return
     prefix = path.name.removesuffix(".tar.gz").removesuffix(".zip") + "/"
     if path.name.endswith(".tar.gz"):
         with tarfile.open(path, "r:gz") as archive:
@@ -51,8 +120,8 @@ def verify(path):
             check_files([i.name for i in items])
             data = {i.name: archive.extractfile(i).read() for i in items if i.isfile()}
             exe = prefix + "AudioRelaySharp"
-            require(archive.getmember(exe).mode & 0o111 and data[exe].startswith(b"\x7fELF\x02"),
-                    "Expected executable ELF64")
+            require(archive.getmember(exe).mode & 0o111, "ELF is not executable")
+            check_elf(data[exe], arch)
             require((ROOT / "assets/relay-128.png").read_bytes() in data[exe],
                     "Missing or outdated Linux window icon")
     else:
@@ -69,8 +138,8 @@ def verify(path):
                 data.update({prefix + "Web/" + k.removeprefix(web_root): v for k, v in data.items()
                              if k.startswith(web_root)})
         if path.suffix == ".apk":
-            for abi in ("arm64-v8a", "x86_64"):
-                require(data[f"lib/{abi}/libRelay.Android.so"].startswith(b"\x7fELF\x02"), abi)
+            for abi, architecture in [("arm64-v8a", "arm64"), ("x86_64", "x64")]:
+                check_elf(data[f"lib/{abi}/libRelay.Android.so"], architecture)
             require(not any(n.endswith(".dll") for n in data), "Unexpected managed Android DLL")
             require(any(n.endswith("/AudioRelaySharp.txt") for n in data), "Missing Android notices")
             return None
@@ -80,14 +149,18 @@ def verify(path):
             for f in source_files():
                 require(data[prefix + f.relative_to(ROOT).as_posix()] == f.read_bytes(), f"Outdated source {f}")
             return None
-        if path.name.endswith("-win-x64.zip"):
+        if path.name.endswith(("-win-x64.zip", "-win-arm64.zip")):
             for name in ("AudioRelaySharp.exe", "datachannel.dll"):
-                require(data[prefix+name].startswith(b"MZ"), f"Missing Windows PE {name}")
+                check_pe(data[prefix+name], 0xaa64 if arch == "arm64" else 0x8664)
+            require(hashlib.sha256(data[prefix+"datachannel.dll"]).hexdigest() == installers.RTC_DLL[arch],
+                    "Incorrect WebRTC library")
             check_windows_icons(data[prefix+"AudioRelaySharp.exe"])
+            if complete:
+                require(prefix + CABLE in data, "Missing original VB-CABLE package")
             if prefix + CABLE in data:
                 require(hashlib.sha256(data[prefix+CABLE]).hexdigest() == CABLE_HASH, "VB-CABLE ZIP changed")
                 require(prefix+"VB-CABLE.md" in data, "Missing VB-Audio notice")
-    for name in ["LICENSE", "README.md", "THIRD_PARTY.md", "licenses/AwAUI.txt",
+    for name in ["LICENSE", "README.md", "README.zh-CN.md", "THIRD_PARTY.md", "licenses/AwAUI.txt",
                  "Web/index.html", "Web/processor.js", "Web/audio.js", "Web/transport.js",
                  "licenses/Opus.txt", "Web/opus.js", "Web/opus.wasm"]:
         require(prefix+name in data, f"Missing {name}")
@@ -107,7 +180,22 @@ def verify(path):
 
 
 def main():
-    directory = Path(sys.argv[1]) if len(sys.argv)>1 else ROOT / "artifacts/release"
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directory", nargs="?", type=Path, default=ROOT / "artifacts/release")
+    parser.add_argument("--complete", action="store_true", help="Require exactly one full version for GitHub")
+    parser.add_argument("--index", action="store_true", help="Generate a manifest after collecting CI artifacts")
+    args = parser.parse_args()
+    directory = args.directory
+    if args.complete:
+        suffixes = {"web.zip", "source.zip", "android.apk", "osx-universal.zip", "osx-universal.dmg"}
+        for arch in ("x64", "arm64"):
+            suffixes.update({f"linux-{arch}.{ext}" for ext in ("tar.gz", "deb", "AppImage")})
+            suffixes.update({f"win-{arch}.zip", f"win-{arch}-setup.exe"})
+        expected = {f"{NAME}-{suffix}" for suffix in suffixes}
+        files = {p.name for p in directory.iterdir() if p.name != "SHA256SUMS"}
+        require(files == expected, f"Missing {sorted(expected-files)}, unexpected {sorted(files-expected)}")
+    if args.index:
+        checksums(directory)
     hashes = (directory / "SHA256SUMS").read_text(encoding="ascii").splitlines()
     present = {p.name for p in directory.glob(NAME+"-*") if p.is_file()}
     require(hashes and len(hashes) == len(present), "Incorrect checksum file count")
@@ -118,7 +206,7 @@ def main():
         present.remove(name)
         package = directory / name
         require(digest(package) == digest_hex, f"Digest mismatch for {name}")
-        web = verify(package)
+        web = verify(package, args.complete)
         if web:
             require(expected_web is None or web == expected_web, "Web client differs between packages")
             expected_web = web

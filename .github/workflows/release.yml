@@ -1,0 +1,277 @@
+name: Release
+run-name: Release · ${{ github.ref_name }} · ${{ github.ref_type == 'tag' && 'publish' || 'build only' }}
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+  DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE: 'true'
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate version and tag
+        run: |
+          python3 - <<'PY'
+          import os, re, xml.etree.ElementTree as ET
+          version = ET.parse('Directory.Build.props').findtext('.//Version')
+          if not re.fullmatch(r'(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]{0,2})\.(?:0|[1-9][0-9]{0,2})', version):
+              raise SystemExit('Use MAJOR.MINOR.PATCH with minor and patch below 1000')
+          if os.environ['GITHUB_REF_TYPE'] == 'tag' and 'v' + version != os.environ['GITHUB_REF_NAME']:
+              raise SystemExit('Release tag must equal v' + version)
+          print('Packaging AudioRelaySharp', version)
+          PY
+
+  tests:
+    uses: ./.github/workflows/ci.yml
+
+  web:
+    name: WebAssembly AOT and source
+    needs: version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          skip-lts-prepass: true
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+      - name: Compile the web player once for all desktops
+        run: |
+          dotnet workload install wasm-tools --skip-manifest-update
+          dotnet publish src/Browser -c Release -o artifacts/browser
+          python3 scripts/release.py web source --web-dir artifacts/browser/wwwroot
+          python3 scripts/check-release.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-web
+          path: artifacts/release/AudioRelaySharp-*.zip
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+          overwrite: true
+
+  desktop:
+    name: ${{ matrix.target }} · NativeAOT and installers
+    needs: web
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x64
+            os: ubuntu-22.04
+          - target: linux-arm64
+            os: ubuntu-22.04-arm
+          - target: win-x64
+            os: windows-2025
+          - target: win-arm64
+            os: windows-11-arm
+          - target: osx-universal
+            os: macos-15
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          skip-lts-prepass: true
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist-web
+          path: artifacts/input
+      - name: Install Linux build tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends clang zlib1g-dev squashfs-tools desktop-file-utils
+      - name: Build portable packages and installers
+        shell: bash
+        env:
+          TARGET_RID: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          dotnet --info
+          if [[ "$RUNNER_OS" == "Windows" ]]; then py=python; else py=python3; fi
+          "$py" --version
+          "$py" scripts/release.py "$TARGET_RID" --installers --web-zip artifacts/input/*-web.zip
+          "$py" scripts/check-release.py
+      - name: Launch all Linux formats and validate desktop integration
+        if: runner.os == 'Linux'
+        run: bash scripts/test-linux-install.sh artifacts/release
+      - name: Install, test native audio and WebRTC, then uninstall
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/test-windows-install.ps1 -Directory artifacts/release
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-${{ matrix.target }}
+          path: artifacts/release/AudioRelaySharp-*
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+          overwrite: true
+
+  android:
+    name: Android NativeAOT · arm64 and x86_64
+    needs: version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          skip-lts-prepass: true
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build the dual-ABI APK without release credentials
+        run: |
+          dotnet workload install android --skip-manifest-update
+          sdkmanager 'platforms;android-37' 'build-tools;37.0.0' 'ndk;28.2.13676358'
+          dotnet publish src/Android -c Release -o artifacts/apk \
+            -p:AndroidSdkDirectory="$ANDROID_HOME" -p:AndroidNdkDirectory="$ANDROID_HOME/ndk/28.2.13676358" \
+            -p:JavaSdkDirectory="$JAVA_HOME"
+          python3 scripts/release.py android --apk-dir artifacts/apk
+          python3 scripts/check-release.py
+          "$ANDROID_HOME/build-tools/37.0.0/zipalign" -c -P 16 4 artifacts/release/*.apk
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ github.ref_type == 'tag' && 'android-input' || 'dist-android' }}
+          path: artifacts/release/*.apk
+          if-no-files-found: error
+          retention-days: 2
+          compression-level: 0
+          overwrite: true
+
+  sign:
+    name: Sign Android · release tags only
+    if: github.ref_type == 'tag'
+    needs: [android, tests]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: android-release
+    steps:
+      # No source checkout or project build in the signing job.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-input
+          path: input
+      - run: sdkmanager 'build-tools;37.0.0'
+      - name: Sign with the project key and verify the public certificate
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          store=$(mktemp "$RUNNER_TEMP/sign.XXXXXXXX")
+          trap 'rm -f "$store"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$store"
+          unset KEYSTORE_BASE64
+          tools="$ANDROID_HOME/build-tools/37.0.0"
+          mkdir signed
+          apk="AudioRelaySharp-${GITHUB_REF_NAME#v}-android.apk"
+          "$tools/apksigner" sign --ks "$store" --ks-type PKCS12 --ks-key-alias audiorelaysharp \
+            --ks-pass env:KEYSTORE_PASS --key-pass env:KEYSTORE_PASS --v4-signing-enabled false \
+            --out "signed/$apk" "input/$apk"
+          unset KEYSTORE_PASS
+          "$tools/zipalign" -c -P 16 4 "signed/$apk"
+          "$tools/apksigner" verify --verbose --print-certs "signed/$apk" | tee signer.txt
+          [[ "$CERT_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          grep -Fx "Signer #1 certificate SHA-256 digest: $CERT_SHA256" signer.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-android
+          path: signed/*.apk
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+          overwrite: true
+
+  verify:
+    name: Verify all 15 packages and generate SHA256SUMS
+    needs: [tests, web, desktop, android, sign]
+    if: >-
+      ${{ !cancelled() && needs.tests.result == 'success' && needs.web.result == 'success'
+          && needs.desktop.result == 'success' && needs.android.result == 'success'
+          && (github.ref_type != 'tag' || needs.sign.result == 'success') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: dist
+      - name: Check CPU types, bundled web player, archives, installers and source tree
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends squashfs-tools
+          python3 scripts/check-release.py dist --index --complete
+          (cd dist && sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verified-packages
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 5
+          compression-level: 0
+          overwrite: true
+
+  publish:
+    name: Publish verified GitHub Release
+    if: github.ref_type == 'tag'
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: verified-packages
+          path: dist
+      - name: Upload to a draft, compare server digests and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bash scripts/publish-release.sh dist

@@ -6,7 +6,7 @@ using System.Text;
 
 namespace Relay;
 
-// libdatachannel 0.24 C ABI. A peer-controlled lossy, unordered DataChannel transports
+// libdatachannel 0.24 / 0.25 C ABI. A peer-controlled lossy, unordered DataChannel transports
 // sequenced PCM or Opus packets. Signalling uses the approved same-origin WebSocket.
 internal sealed partial class BrowserRtc(Meter meter, EncodingMode codec) : IDisposable
 {
@@ -15,6 +15,10 @@ internal sealed partial class BrowserRtc(Meter meter, EncodingMode codec) : IDis
     // silent frame must not be dropped just because the previous one was loud.
     readonly int sendLimit = Math.Max(2, 30 / codec.PacketMs()) * (4 + (codec.Kbps() * codec.PacketMs() + 7) / 8);
     [LibraryImport(Lib)] private static partial int rtcCreatePeerConnection(ref RtcConfig config);
+    [LibraryImport(Lib, EntryPoint = "rtcCreatePeerConnection")]
+    private static partial int CreateWithCertificateOptions(ref RtcConfig25 config);
+    [LibraryImport(Lib, StringMarshalling = StringMarshalling.Utf8)]
+    private static partial int rtcCreateDataChannel(int pc, string label);
     [LibraryImport(Lib)] private static partial int rtcDeletePeerConnection(int pc);
     [LibraryImport(Lib)] private static partial int rtcDeleteDataChannel(int ch);
     [LibraryImport(Lib)] private static partial int rtcSetGatheringStateChangeCallback(int pc,nint cb);
@@ -37,6 +41,59 @@ internal sealed partial class BrowserRtc(Meter meter, EncodingMode codec) : IDis
         public ushort Begin, End;
         public int Mtu, MaxMessage;
     }
+    // 0.25 added three pointers *inside* rtcConfiguration. Reusing the 0.24
+    // layout would pass our flags as a pointer. Null selects generated certificates.
+    [StructLayout(LayoutKind.Sequential)]
+    struct RtcConfig25
+    {
+        public nint Servers;
+        public int Count;
+        public nint Proxy, Bind;
+        public int Cert;
+        public nint CertificateFile, KeyFile, KeyPassword;
+        public int Policy;
+        public byte Tcp, Mux, Manual, Media;
+        public ushort Begin, End;
+        public int Mtu, MaxMessage;
+        public byte DisableFingerprintVerification;
+    }
+
+    static int CreatePeer()
+    {
+        // rtcSetLocalDescriptionEx appeared with the extended layout. Probe the
+        // library actually found by the interop loader, including on Linux.
+        if (!NativeLibrary.TryLoad(Lib, typeof(BrowserRtc).Assembly, null, out var library)) return -1;
+        try
+        {
+            if (NativeLibrary.TryGetExport(library, "rtcSetLocalDescriptionEx", out _))
+            {
+                var extended = new RtcConfig25 { Manual = 1, MaxMessage = 4096 };
+                return CreateWithCertificateOptions(ref extended);
+            }
+            var legacy = new RtcConfig { Manual = 1, MaxMessage = 4096 };
+            return rtcCreatePeerConnection(ref legacy);
+        }
+        finally { NativeLibrary.Free(library); }
+    }
+
+    internal static int CheckLibrary()
+    {
+        var id = CreatePeer();
+        if (id < 0) throw new InvalidOperationException("Could not load libdatachannel or create a WebRTC peer");
+        try
+        {
+            var channel = rtcCreateDataChannel(id, "audio");
+            if (channel < 0) return 1;
+            try
+            {
+                if (rtcSetLocalDescription(id, "offer") < 0) return 1;
+                var sdp = Description(id);
+                return sdp?.Contains("a=max-message-size:4096", StringComparison.Ordinal) == true ? 0 : 1;
+            }
+            finally { rtcDeleteDataChannel(channel); }
+        }
+        finally { rtcDeletePeerConnection(id); }
+    }
     static readonly ConcurrentDictionary<int,BrowserRtc> peers = new(), channels = new();
     int pc = -1;
     volatile int dc = -1;
@@ -50,22 +107,21 @@ internal sealed partial class BrowserRtc(Meter meter, EncodingMode codec) : IDis
         {
             if (!Start(sdp)) return null;
             await gathered.Task.WaitAsync(TimeSpan.FromSeconds(3), token);
-            return Description();
+            return Description(pc);
         }
         catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or TimeoutException or BadImageFormatException)
         { return null; }
     }
     unsafe bool Start(string sdp)
     {
-        var cfg = new RtcConfig { Manual=1,MaxMessage=4096 };
-        pc = rtcCreatePeerConnection(ref cfg);
+        pc = CreatePeer();
         if (pc < 0) return false;
         peers[pc] = this;
         rtcSetGatheringStateChangeCallback(pc,(nint)(delegate* unmanaged[Cdecl]<int,int,nint,void>)&Gathered);
         rtcSetDataChannelCallback(pc,(nint)(delegate* unmanaged[Cdecl]<int,int,nint,void>)&Incoming);
         return rtcSetRemoteDescription(pc,sdp,"offer") >= 0 && rtcSetLocalDescription(pc,"answer") >= 0;
     }
-    unsafe string? Description()
+    static unsafe string? Description(int pc)
     {
         Span<byte> buf = stackalloc byte[16384];
         fixed(byte* data = buf)
